@@ -1,0 +1,57 @@
+<div class="space-y-4">
+  <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+    <div class="space-y-1 sm:col-span-2">
+      <label for="{{ form.title.id_for_label }}" class="text-xs uppercase tracking-wider text-base-content/70">
+        {{ form.title.label }}
+      </label>
+      {{ form.title }}
+      {% if form.title.errors %}
+        <p class="text-xs text-error">{{ form.title.errors|join:", " }}</p>
+      {% endif %}
+    </div>
+
+    <div class="space-y-1">
+      <label for="{{ form.category.id_for_label }}" class="text-xs uppercase tracking-wider text-base-content/70">
+        {{ form.category.label }}
+      </label>
+      {{ form.category }}
+      {% if form.category.errors %}
+        <p class="text-xs text-error">{{ form.category.errors|join:", " }}</p>
+      {% endif %}
+    </div>
+
+    <div class="space-y-1">
+      <label for="{{ form.document_date.id_for_label }}" class="text-xs uppercase tracking-wider text-base-content/70">
+        {{ form.document_date.label }}
+      </label>
+      {{ form.document_date }}
+      {% if form.document_date.errors %}
+        <p class="text-xs text-error">{{ form.document_date.errors|join:", " }}</p>
+      {% endif %}
+    </div>
+
+    <div class="space-y-1 sm:col-span-2">
+      <label for="{{ form.file.id_for_label }}" class="text-xs uppercase tracking-wider text-base-content/70">
+        {{ form.file.label }}
+      </label>
+      {{ form.file }}
+      {% if form.file.errors %}
+        <p class="text-xs text-error">{{ form.file.errors|join:", " }}</p>
+      {% endif %}
+    </div>
+
+    <div class="space-y-1 sm:col-span-2">
+      <label for="{{ form.notes.id_for_label }}" class="text-xs uppercase tracking-wider text-base-content/70">
+        {{ form.notes.label }}
+      </label>
+      {{ form.notes }}
+      {% if form.notes.errors %}
+        <p class="text-xs text-error">{{ form.notes.errors|join:", " }}</p>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="pt-2">
+    <button type="submit" class="btn btn-primary w-full sm:w-auto">Carica documento</button>
+  </div>
+</div>

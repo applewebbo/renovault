@@ -1,0 +1,40 @@
+set dotenv-load := true
+
+default:
+    @just --list
+
+# Run the local development server with on-demand Tailwind CSS watcher
+[group('development')]
+@serve *args:
+    DJANGO_DEBUG=True uv run python manage.py tailwind runserver {{args}}
+
+# Build Tailwind CSS once
+[group('development')]
+@tailwind-build:
+    uv run python manage.py tailwind build
+
+# Run fast tests with pytest
+ftest *args:
+    uv run pytest {{args}}
+
+# Run Ruff linter and formatter check
+lint:
+    uv run ruff check .
+    uv run ruff format --check .
+
+# Auto-fix Ruff lint issues and format code
+fmt:
+    uv run ruff check --fix .
+    uv run ruff format .
+
+# Create database migrations
+makemigrations *args:
+    uv run python manage.py makemigrations {{args}}
+
+# Apply database migrations
+migrate *args:
+    uv run python manage.py migrate {{args}}
+
+# Open Django shell
+shell:
+    uv run python manage.py shell

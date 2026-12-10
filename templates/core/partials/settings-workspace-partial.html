@@ -1,0 +1,273 @@
+<div id="settings-workspace" class="space-y-12">
+  {% if error_message %}
+    <div role="alert" class="alert alert-error alert-soft border border-error/30">
+      <span>{{ error_message }}</span>
+    </div>
+  {% endif %}
+
+  <div class="grid grid-cols-1 gap-12 lg:grid-cols-12 lg:gap-16">
+    <section class="border border-base-300 bg-base-100 p-8 space-y-6 lg:col-span-6" x-data="{ confirmPersonId: null, action: 'transfer' }">
+      <div class="border-b border-base-300 pb-3">
+        <h2 class="font-display text-2xl font-medium tracking-tight">Persone</h2>
+      </div>
+
+      <form hx-post="{% url 'person_create' %}" hx-target="#settings-workspace" hx-swap="outerHTML">
+        {{ person_form }}
+      </form>
+
+      {% if people %}
+        <div class="divide-y divide-base-300/70">
+          {% for person in people %}
+            <div class="py-4 first:pt-0 last:pb-0 space-y-3">
+              <div class="flex items-center justify-between gap-4">
+                <div>
+                  <div class="font-medium">{{ person.name }}</div>
+                  <div class="text-xs text-base-content/60 tabular-nums">{{ person.expense_count }} spese associate</div>
+                </div>
+                <button
+                  type="button"
+                  class="btn btn-outline btn-xs"
+                  @click="confirmPersonId = confirmPersonId === {{ person.pk }} ? null : {{ person.pk }}"
+                >
+                  Gestisci / Rimuovi
+                </button>
+              </div>
+
+              <div x-show="confirmPersonId === {{ person.pk }}" x-cloak class="border border-warning/40 bg-warning/5 p-4 space-y-3 text-sm">
+                <p class="font-medium text-base-content">
+                  Attenzione: cosa vuoi fare con le spese pagate da {{ person.name }} prima di eliminare?
+                </p>
+                <form
+                  hx-post="{% url 'person_delete' person.pk %}"
+                  hx-target="#settings-workspace"
+                  hx-swap="outerHTML"
+                  class="space-y-3"
+                >
+                  <label class="flex items-center gap-2 cursor-pointer">
+                    <input type="radio" name="action" value="transfer" x-model="action" class="radio radio-xs radio-primary" />
+                    <span>Trasferisci le spese a un'altra persona</span>
+                  </label>
+
+                  <div x-show="action === 'transfer'" class="pl-6">
+                    <select name="target_person" class="select select-bordered select-sm w-full">
+                      {% for other in people %}
+                        {% if other.pk != person.pk %}
+                          <option value="{{ other.pk }}">{{ other.name }}</option>
+                        {% endif %}
+                      {% endfor %}
+                    </select>
+                  </div>
+
+                  <label class="flex items-center gap-2 cursor-pointer">
+                    <input type="radio" name="action" value="delete_expenses" x-model="action" class="radio radio-xs radio-error" />
+                    <span class="text-error">Elimina tutte le spese inserite da {{ person.name }}</span>
+                  </label>
+
+                  <div class="flex items-center gap-2 pt-1">
+                    <button type="submit" class="btn btn-error btn-xs">Conferma eliminazione</button>
+                    <button type="button" class="btn btn-ghost btn-xs" @click="confirmPersonId = null">Annulla</button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p class="text-sm text-base-content/60">Nessuna persona registrata.</p>
+      {% endif %}
+    </section>
+
+    <section class="border border-base-300 bg-base-100 p-8 space-y-6 lg:col-span-6">
+      <div class="border-b border-base-300 pb-3">
+        <h2 class="font-display text-2xl font-medium tracking-tight">Conti</h2>
+      </div>
+
+      <form hx-post="{% url 'account_create' %}" hx-target="#settings-workspace" hx-swap="outerHTML">
+        {{ account_form }}
+      </form>
+
+      {% if accounts %}
+        <div class="divide-y divide-base-300/70">
+          {% for account in accounts %}
+            <div class="flex items-center justify-between gap-4 py-3 first:pt-0 last:pb-0">
+              <div>
+                <div class="font-medium flex items-center gap-2">
+                  <span>{{ account.name }}</span>
+                  {% if account.is_joint %}
+                    <span class="badge badge-outline badge-xs">50/50</span>
+                  {% endif %}
+                </div>
+                {% if account.iban %}
+                  <div class="text-xs font-mono text-base-content/60">{{ account.iban }}</div>
+                {% endif %}
+              </div>
+              <button
+                type="button"
+                class="btn btn-outline btn-xs text-error border-error/40 hover:bg-error hover:text-error-content"
+                hx-post="{% url 'account_delete' account.pk %}"
+                hx-target="#settings-workspace"
+                hx-swap="outerHTML"
+                hx-confirm="Eliminare il conto {{ account.name }}?"
+              >
+                Elimina
+              </button>
+            </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p class="text-sm text-base-content/60">Nessun conto configurato.</p>
+      {% endif %}
+    </section>
+  </div>
+
+  <section id="fornitori" class="border border-base-300 bg-base-100 p-8 space-y-6">
+    <div class="border-b border-base-300 pb-3">
+      <h2 class="font-display text-2xl font-medium tracking-tight">Fornitori</h2>
+    </div>
+
+    <form hx-post="{% url 'supplier_create' %}" hx-target="#settings-workspace" hx-swap="outerHTML">
+      {{ supplier_form }}
+    </form>
+
+    {% if suppliers %}
+      <div class="overflow-x-auto pt-2">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>Ragione sociale</th>
+              <th>Partita IVA</th>
+              <th>IBAN</th>
+              <th>Note</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for supplier in suppliers %}
+              <tr>
+                <td class="font-medium">{{ supplier.name }}</td>
+                <td class="tabular-nums text-sm">{{ supplier.vat_number|default:"—" }}</td>
+                <td class="font-mono text-xs">{{ supplier.iban|default:"—" }}</td>
+                <td class="text-xs text-base-content/70">{{ supplier.notes|default:"—" }}</td>
+                <td class="text-right">
+                  <button
+                    type="button"
+                    class="btn btn-outline btn-xs text-error border-error/40 hover:bg-error hover:text-error-content"
+                    hx-post="{% url 'supplier_delete' supplier.pk %}"
+                    hx-target="#settings-workspace"
+                    hx-swap="outerHTML"
+                    hx-confirm="Eliminare il fornitore {{ supplier.name }}?"
+                  >
+                    Elimina
+                  </button>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p class="text-sm text-base-content/60">Nessun fornitore registrato.</p>
+    {% endif %}
+  </section>
+
+  <section id="aliquote" class="border border-base-300 bg-base-100 p-8 space-y-6">
+    <div class="border-b border-base-300 pb-3 space-y-1">
+      <h2 class="font-display text-2xl font-medium tracking-tight">Aliquote detrazione per anno e tipo</h2>
+      <p class="text-sm text-base-content/70">
+        Modifica le aliquote generali per ciascun anno (divise tra Ristrutturazione e Bonus Mobili). Tutte le spese e la proiezione a 10 anni si aggiornano automaticamente.
+      </p>
+    </div>
+
+    <div class="overflow-x-auto">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Anno</th>
+            <th>Ristrutturazione (%)</th>
+            <th>Bonus Mobili (%)</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in rate_matrix %}
+            <tr>
+              <td class="font-display font-bold tabular-nums">{{ row.year }}</td>
+              <td>
+                <form
+                  hx-post="{% url 'deduction_rate_save' %}"
+                  hx-target="#settings-workspace"
+                  hx-swap="outerHTML"
+                  class="flex items-center gap-2"
+                >
+                  <input type="hidden" name="year" value="{{ row.year }}" />
+                  <input type="hidden" name="category" value="ristrutturazione" />
+                  <input
+                    type="number"
+                    name="rate"
+                    step="0.01"
+                    min="0"
+                    max="100"
+                    value="{{ row.ristr_rate|stringformat:'s' }}"
+                    class="input input-bordered input-sm w-24 tabular-nums"
+                  />
+                  <button type="submit" class="btn btn-outline btn-xs">Salva</button>
+                  {% if row.ristr_rule %}
+                    <button
+                      type="button"
+                      class="btn btn-ghost btn-xs text-base-content/60 hover:text-error"
+                      hx-post="{% url 'deduction_rate_delete' row.ristr_rule.pk %}"
+                      hx-target="#settings-workspace"
+                      hx-swap="outerHTML"
+                      title="Ripristina valore di legge"
+                    >
+                      Reset
+                    </button>
+                  {% endif %}
+                </form>
+              </td>
+              <td>
+                <form
+                  hx-post="{% url 'deduction_rate_save' %}"
+                  hx-target="#settings-workspace"
+                  hx-swap="outerHTML"
+                  class="flex items-center gap-2"
+                >
+                  <input type="hidden" name="year" value="{{ row.year }}" />
+                  <input type="hidden" name="category" value="mobili" />
+                  <input
+                    type="number"
+                    name="rate"
+                    step="0.01"
+                    min="0"
+                    max="100"
+                    value="{{ row.mobili_rate|stringformat:'s' }}"
+                    class="input input-bordered input-sm w-24 tabular-nums"
+                  />
+                  <button type="submit" class="btn btn-outline btn-xs">Salva</button>
+                  {% if row.mobili_rule %}
+                    <button
+                      type="button"
+                      class="btn btn-ghost btn-xs text-base-content/60 hover:text-error"
+                      hx-post="{% url 'deduction_rate_delete' row.mobili_rule.pk %}"
+                      hx-target="#settings-workspace"
+                      hx-swap="outerHTML"
+                      title="Ripristina valore di legge"
+                    >
+                      Reset
+                    </button>
+                  {% endif %}
+                </form>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <div class="border-t border-base-300 pt-4 space-y-3">
+      <h3 class="text-xs uppercase tracking-wider text-base-content/60">Aggiungi un altro anno</h3>
+      <form hx-post="{% url 'deduction_rate_save' %}" hx-target="#settings-workspace" hx-swap="outerHTML">
+        {{ deduction_rate_form }}
+      </form>
+    </div>
+  </section>
+</div>

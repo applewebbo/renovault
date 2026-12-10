@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+
+{% block title %}Scadenze — Renovault{% endblock %}
+
+{% block content %}
+<div class="space-y-16">
+  <section class="space-y-4">
+    <h1 class="font-display text-4xl font-bold tracking-tight sm:text-5xl">
+      Scadenze
+    </h1>
+    <p class="max-w-prose text-base leading-relaxed text-base-content/70 sm:text-lg">
+      Cronoprogramma operativo per monitorare pagamenti, pratiche edilizie e consegne dei lavori.
+    </p>
+  </section>
+
+  {% include "core/partials/deadlines-workspace-partial.html" %}
+</div>
+{% endblock %}

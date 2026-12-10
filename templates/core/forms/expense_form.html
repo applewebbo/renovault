@@ -1,0 +1,113 @@
+<div
+  class="space-y-4"
+  x-data="expenseFormState({% if form.payment_date.value %}true{% else %}false{% endif %})"
+>
+  <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+    <div class="space-y-1 sm:col-span-2 lg:col-span-2">
+      <label for="{{ form.title.id_for_label }}" class="text-xs uppercase tracking-wider text-base-content/70">
+        {{ form.title.label }}
+      </label>
+      {{ form.title }}
+      {% if form.title.errors %}
+        <p class="text-xs text-error">{{ form.title.errors|join:", " }}</p>
+      {% endif %}
+    </div>
+
+    <div class="space-y-1">
+      <label for="{{ form.invoice_number.id_for_label }}" class="text-xs uppercase tracking-wider text-base-content/70">
+        {{ form.invoice_number.label }}
+      </label>
+      {{ form.invoice_number }}
+      {% if form.invoice_number.errors %}
+        <p class="text-xs text-error">{{ form.invoice_number.errors|join:", " }}</p>
+      {% endif %}
+    </div>
+
+    <div class="space-y-1">
+      <div class="flex items-center justify-between">
+        <label for="{{ form.supplier.id_for_label }}" class="text-xs uppercase tracking-wider text-base-content/70">
+          {{ form.supplier.label }}
+        </label>
+        <a href="{% url 'settings_page' %}#fornitori" class="text-xs link link-primary no-underline hover:underline">
+          + Nuovo fornitore
+        </a>
+      </div>
+      {{ form.supplier }}
+      {% if form.supplier.errors %}
+        <p class="text-xs text-error">{{ form.supplier.errors|join:", " }}</p>
+      {% endif %}
+    </div>
+
+    <div class="space-y-1">
+      <label for="{{ form.category.id_for_label }}" class="text-xs uppercase tracking-wider text-base-content/70">
+        {{ form.category.label }}
+      </label>
+      {{ form.category }}
+      {% if form.category.errors %}
+        <p class="text-xs text-error">{{ form.category.errors|join:", " }}</p>
+      {% endif %}
+    </div>
+
+    <div class="space-y-1">
+      <label for="{{ form.amount.id_for_label }}" class="text-xs uppercase tracking-wider text-base-content/70">
+        {{ form.amount.label }}
+      </label>
+      {{ form.amount }}
+      {% if form.amount.errors %}
+        <p class="text-xs text-error">{{ form.amount.errors|join:", " }}</p>
+      {% endif %}
+    </div>
+
+    <div class="space-y-1">
+      <label for="{{ form.date.id_for_label }}" class="text-xs uppercase tracking-wider text-base-content/70">
+        {{ form.date.label }}
+      </label>
+      {{ form.date }}
+      {% if form.date.errors %}
+        <p class="text-xs text-error">{{ form.date.errors|join:", " }}</p>
+      {% endif %}
+    </div>
+
+    <div class="space-y-1 sm:col-span-2">
+      <label for="{{ form.notes.id_for_label }}" class="text-xs uppercase tracking-wider text-base-content/70">
+        {{ form.notes.label }}
+      </label>
+      {{ form.notes }}
+    </div>
+
+    <div class="sm:col-span-2 lg:col-span-3 border-t border-base-300/70 pt-3 space-y-3">
+      <label class="flex items-center gap-2 text-sm cursor-pointer">
+        <input type="checkbox" x-model="isPaid" class="checkbox checkbox-primary checkbox-sm" />
+        <span>Fattura già pagata (deseleziona per registrarla come "Da pagare")</span>
+      </label>
+
+      <div x-show="isPaid" x-cloak class="grid grid-cols-1 gap-4 sm:grid-cols-3 pt-1">
+        <div class="space-y-1">
+          <label for="{{ form.payment_date.id_for_label }}" class="text-xs uppercase tracking-wider text-base-content/70">
+            {{ form.payment_date.label }}
+          </label>
+          {{ form.payment_date }}
+        </div>
+        <div class="space-y-1">
+          <label for="{{ form.paid_by.id_for_label }}" class="text-xs uppercase tracking-wider text-base-content/70">
+            {{ form.paid_by.label }}
+          </label>
+          {{ form.paid_by }}
+        </div>
+        <div class="space-y-1">
+          <label for="{{ form.payment_account.id_for_label }}" class="text-xs uppercase tracking-wider text-base-content/70">
+            {{ form.payment_account.label }}
+          </label>
+          {{ form.payment_account }}
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="pt-2 flex flex-wrap items-center justify-between gap-4">
+    <p class="text-xs text-base-content/60">
+      L'aliquota di detrazione viene applicata automaticamente in base alle regole configurate in <a href="{% url 'settings_page' %}#aliquote" class="link link-primary">Impostazioni</a>.
+    </p>
+    <button type="submit" class="btn btn-primary w-full sm:w-auto">Registra spesa / fattura</button>
+  </div>
+</div>

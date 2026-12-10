@@ -1,0 +1,46 @@
+[project]
+name = "renovault"
+version = "0.1.0"
+description = "Local web app to manage renovation deadlines, documentation, and shared costs"
+readme = "README.md"
+requires-python = ">=3.15"
+dependencies = [
+    "django>=6.1.4",
+    "django-htmx>=1.29.0",
+    "django-tailwind-cli>=4.10.1",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
+    "pytest-django>=4.14.0",
+    "ruff>=0.17.6",
+    "time-machine>=3.6.0",
+]
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "core.settings"
+python_files = ["test_*.py", "*_test.py"]
+addopts = "--strict-markers --cov=. --cov-report=term-missing"
+
+[tool.coverage.run]
+source = ["."]
+omit = [
+    "manage.py",
+    "core/asgi.py",
+    "core/wsgi.py",
+    "*/migrations/*",
+    "*/tests/*",
+    ".venv/*",
+]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "DJ"]
+ignore = ["E501"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["core"]

@@ -1,0 +1,311 @@
+from django import forms
+from django.core.validators import MaxValueValidator, MinValueValidator
+
+from core.models import Account, Deadline, Document, Expense, Person, Supplier
+from core.services import get_deduction_rate
+
+
+class PersonForm(forms.ModelForm):
+    """Form to add a person sharing renovation expenses."""
+
+    template_name = "core/forms/person_form.html"
+
+    class Meta:
+        model = Person
+        fields = ["name"]
+        widgets = {
+            "name": forms.TextInput(
+                attrs={
+                    "class": "input input-bordered w-full",
+                    "placeholder": "Es. Marco",
+                }
+            ),
+        }
+
+
+class AccountForm(forms.ModelForm):
+    """Form to add a bank or joint account."""
+
+    template_name = "core/forms/account_form.html"
+
+    class Meta:
+        model = Account
+        fields = ["name", "iban", "is_joint"]
+        widgets = {
+            "name": forms.TextInput(
+                attrs={
+                    "class": "input input-bordered w-full",
+                    "placeholder": "Es. Conto Cointestato Intesa",
+                }
+            ),
+            "iban": forms.TextInput(
+                attrs={
+                    "class": "input input-bordered w-full font-mono text-sm",
+                    "placeholder": "IT...",
+                }
+            ),
+            "is_joint": forms.CheckboxInput(
+                attrs={
+                    "class": "checkbox checkbox-primary checkbox-sm",
+                }
+            ),
+        }
+
+
+class SupplierForm(forms.ModelForm):
+    """Form to add a renovation supplier or contractor."""
+
+    template_name = "core/forms/supplier_form.html"
+
+    class Meta:
+        model = Supplier
+        fields = ["name", "vat_number", "iban", "notes"]
+        widgets = {
+            "name": forms.TextInput(
+                attrs={
+                    "class": "input input-bordered w-full",
+                    "placeholder": "Es. Edilizia Rossi Srl",
+                }
+            ),
+            "vat_number": forms.TextInput(
+                attrs={
+                    "class": "input input-bordered w-full tabular-nums",
+                    "placeholder": "Es. 12345678901",
+                }
+            ),
+            "iban": forms.TextInput(
+                attrs={
+                    "class": "input input-bordered w-full font-mono text-sm",
+                    "placeholder": "IT...",
+                }
+            ),
+            "notes": forms.Textarea(
+                attrs={
+                    "class": "textarea textarea-bordered w-full",
+                    "rows": 2,
+                    "placeholder": "Referente, telefono, email...",
+                }
+            ),
+        }
+
+
+class DeductionRateForm(forms.Form):
+    """Form to configure an annual IRPEF deduction rate per category."""
+
+    template_name = "core/forms/deduction_rate_form.html"
+
+    year = forms.IntegerField(
+        label="Anno",
+        min_value=2000,
+        max_value=2100,
+        widget=forms.NumberInput(
+            attrs={
+                "class": "input input-bordered w-full tabular-nums",
+                "placeholder": "2026",
+            }
+        ),
+    )
+    category = forms.ChoiceField(
+        label="Categoria",
+        choices=Expense.Category.choices,
+        widget=forms.Select(attrs={"class": "select select-bordered w-full"}),
+    )
+    rate = forms.DecimalField(
+        label="Aliquota (%)",
+        max_digits=5,
+        decimal_places=2,
+        validators=[MinValueValidator(0), MaxValueValidator(100)],
+        widget=forms.NumberInput(
+            attrs={
+                "class": "input input-bordered w-full tabular-nums",
+                "step": "0.01",
+                "min": "0",
+                "max": "100",
+                "placeholder": "50.00",
+            }
+        ),
+    )
+
+
+class ExpenseForm(forms.ModelForm):
+    """Form to record a renovation or furniture invoice (and optional payment)."""
+
+    template_name = "core/forms/expense_form.html"
+
+    class Meta:
+        model = Expense
+        fields = [
+            "title",
+            "invoice_number",
+            "supplier",
+            "amount",
+            "date",
+            "category",
+            "payment_date",
+            "paid_by",
+            "payment_account",
+            "notes",
+        ]
+        widgets = {
+            "title": forms.TextInput(
+                attrs={
+                    "class": "input input-bordered w-full",
+                    "placeholder": "Es. Impianto elettrico / Cucina",
+                }
+            ),
+            "invoice_number": forms.TextInput(
+                attrs={
+                    "class": "input input-bordered w-full tabular-nums",
+                    "placeholder": "Es. FT-2026-014",
+                }
+            ),
+            "supplier": forms.Select(
+                attrs={
+                    "class": "select select-bordered w-full",
+                }
+            ),
+            "amount": forms.NumberInput(
+                attrs={
+                    "class": "input input-bordered w-full tabular-nums",
+                    "step": "0.01",
+                    "min": "0.01",
+                    "placeholder": "0.00",
+                }
+            ),
+            "date": forms.DateInput(
+                attrs={
+                    "type": "date",
+                    "class": "input input-bordered w-full tabular-nums",
+                }
+            ),
+            "category": forms.Select(
+                attrs={
+                    "class": "select select-bordered w-full",
+                }
+            ),
+            "payment_date": forms.DateInput(
+                attrs={
+                    "type": "date",
+                    "class": "input input-bordered w-full tabular-nums",
+                }
+            ),
+            "paid_by": forms.Select(
+                attrs={
+                    "class": "select select-bordered w-full",
+                }
+            ),
+            "payment_account": forms.Select(
+                attrs={
+                    "class": "select select-bordered w-full",
+                }
+            ),
+            "notes": forms.Textarea(
+                attrs={
+                    "class": "textarea textarea-bordered w-full",
+                    "rows": 2,
+                    "placeholder": "Dettagli facoltativi",
+                }
+            ),
+        }
+
+    def __init__(self, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self.fields["supplier"].empty_label = "— Nessun fornitore —"
+        self.fields["supplier"].queryset = Supplier.objects.all()
+        self.fields["paid_by"].empty_label = "Conto comune (50/50)"
+        self.fields["paid_by"].queryset = Person.objects.all()
+        self.fields["payment_account"].empty_label = "— Nessun conto specifico —"
+        self.fields["payment_account"].queryset = Account.objects.all()
+
+    def save(self, commit: bool = True) -> Expense:
+        instance = super().save(commit=False)
+        ref_date = instance.payment_date or instance.date
+        instance.deduction_rate = get_deduction_rate(instance.category, ref_date)
+        if commit:
+            instance.save()
+        return instance
+
+
+class DeadlineForm(forms.ModelForm):
+    """Form to record a renovation deadline."""
+
+    template_name = "core/forms/deadline_form.html"
+
+    class Meta:
+        model = Deadline
+        fields = ["title", "due_date", "category", "amount", "notes"]
+        widgets = {
+            "title": forms.TextInput(
+                attrs={
+                    "class": "input input-bordered w-full",
+                    "placeholder": "Es. Saldo idraulico / Deposito CILA",
+                }
+            ),
+            "due_date": forms.DateInput(
+                attrs={
+                    "type": "date",
+                    "class": "input input-bordered w-full tabular-nums",
+                }
+            ),
+            "category": forms.Select(
+                attrs={
+                    "class": "select select-bordered w-full",
+                }
+            ),
+            "amount": forms.NumberInput(
+                attrs={
+                    "class": "input input-bordered w-full tabular-nums",
+                    "step": "0.01",
+                    "min": "0.01",
+                    "placeholder": "Facoltativo",
+                }
+            ),
+            "notes": forms.Textarea(
+                attrs={
+                    "class": "textarea textarea-bordered w-full",
+                    "rows": 2,
+                    "placeholder": "Note facoltative",
+                }
+            ),
+        }
+
+
+class DocumentForm(forms.ModelForm):
+    """Form to upload and categorize a renovation document."""
+
+    template_name = "core/forms/document_form.html"
+
+    class Meta:
+        model = Document
+        fields = ["title", "category", "document_date", "file", "notes"]
+        widgets = {
+            "title": forms.TextInput(
+                attrs={
+                    "class": "input input-bordered w-full",
+                    "placeholder": "Es. Fattura 12/2026 Impresa Edile",
+                }
+            ),
+            "category": forms.Select(
+                attrs={
+                    "class": "select select-bordered w-full",
+                }
+            ),
+            "document_date": forms.DateInput(
+                attrs={
+                    "type": "date",
+                    "class": "input input-bordered w-full tabular-nums",
+                }
+            ),
+            "file": forms.ClearableFileInput(
+                attrs={
+                    "class": "file-input file-input-bordered w-full",
+                }
+            ),
+            "notes": forms.Textarea(
+                attrs={
+                    "class": "textarea textarea-bordered w-full",
+                    "rows": 2,
+                    "placeholder": "Note facoltative (numero protocollo, riferimento bonifico, ecc.)",
+                }
+            ),
+        }

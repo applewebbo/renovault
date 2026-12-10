@@ -1,0 +1,36 @@
+<div class="space-y-4">
+  <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+    <div class="space-y-1 sm:col-span-2">
+      <label for="{{ form.name.id_for_label }}" class="text-xs uppercase tracking-wider text-base-content/70">
+        {{ form.name.label }}
+      </label>
+      {{ form.name }}
+      {% if form.name.errors %}
+        <p class="text-xs text-error">{{ form.name.errors|join:", " }}</p>
+      {% endif %}
+    </div>
+
+    <div class="space-y-1">
+      <label for="{{ form.vat_number.id_for_label }}" class="text-xs uppercase tracking-wider text-base-content/70">
+        {{ form.vat_number.label }}
+      </label>
+      {{ form.vat_number }}
+    </div>
+
+    <div class="space-y-1">
+      <label for="{{ form.iban.id_for_label }}" class="text-xs uppercase tracking-wider text-base-content/70">
+        {{ form.iban.label }}
+      </label>
+      {{ form.iban }}
+    </div>
+
+    <div class="space-y-1 sm:col-span-2">
+      <label for="{{ form.notes.id_for_label }}" class="text-xs uppercase tracking-wider text-base-content/70">
+        {{ form.notes.label }}
+      </label>
+      {{ form.notes }}
+    </div>
+  </div>
+
+  <button type="submit" class="btn btn-primary btn-sm">Aggiungi fornitore</button>
+</div>

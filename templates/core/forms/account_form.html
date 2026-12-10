@@ -1,0 +1,25 @@
+<div class="space-y-4">
+  <div class="space-y-1">
+    <label for="{{ form.name.id_for_label }}" class="text-xs uppercase tracking-wider text-base-content/70">
+      {{ form.name.label }}
+    </label>
+    {{ form.name }}
+    {% if form.name.errors %}
+      <p class="text-xs text-error">{{ form.name.errors|join:", " }}</p>
+    {% endif %}
+  </div>
+
+  <div class="space-y-1">
+    <label for="{{ form.iban.id_for_label }}" class="text-xs uppercase tracking-wider text-base-content/70">
+      {{ form.iban.label }}
+    </label>
+    {{ form.iban }}
+  </div>
+
+  <label class="flex items-center gap-2 text-sm cursor-pointer">
+    {{ form.is_joint }}
+    <span>{{ form.is_joint.label }}</span>
+  </label>
+
+  <button type="submit" class="btn btn-primary btn-sm">Aggiungi conto</button>
+</div>

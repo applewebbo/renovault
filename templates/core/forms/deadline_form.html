@@ -1,0 +1,57 @@
+<div class="space-y-4">
+  <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+    <div class="space-y-1 sm:col-span-2">
+      <label for="{{ form.title.id_for_label }}" class="text-xs uppercase tracking-wider text-base-content/70">
+        {{ form.title.label }}
+      </label>
+      {{ form.title }}
+      {% if form.title.errors %}
+        <p class="text-xs text-error">{{ form.title.errors|join:", " }}</p>
+      {% endif %}
+    </div>
+
+    <div class="space-y-1">
+      <label for="{{ form.due_date.id_for_label }}" class="text-xs uppercase tracking-wider text-base-content/70">
+        {{ form.due_date.label }}
+      </label>
+      {{ form.due_date }}
+      {% if form.due_date.errors %}
+        <p class="text-xs text-error">{{ form.due_date.errors|join:", " }}</p>
+      {% endif %}
+    </div>
+
+    <div class="space-y-1">
+      <label for="{{ form.category.id_for_label }}" class="text-xs uppercase tracking-wider text-base-content/70">
+        {{ form.category.label }}
+      </label>
+      {{ form.category }}
+      {% if form.category.errors %}
+        <p class="text-xs text-error">{{ form.category.errors|join:", " }}</p>
+      {% endif %}
+    </div>
+
+    <div class="space-y-1 sm:col-span-2">
+      <label for="{{ form.amount.id_for_label }}" class="text-xs uppercase tracking-wider text-base-content/70">
+        {{ form.amount.label }}
+      </label>
+      {{ form.amount }}
+      {% if form.amount.errors %}
+        <p class="text-xs text-error">{{ form.amount.errors|join:", " }}</p>
+      {% endif %}
+    </div>
+
+    <div class="space-y-1 sm:col-span-2">
+      <label for="{{ form.notes.id_for_label }}" class="text-xs uppercase tracking-wider text-base-content/70">
+        {{ form.notes.label }}
+      </label>
+      {{ form.notes }}
+      {% if form.notes.errors %}
+        <p class="text-xs text-error">{{ form.notes.errors|join:", " }}</p>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="pt-2">
+    <button type="submit" class="btn btn-primary w-full sm:w-auto">Aggiungi scadenza</button>
+  </div>
+</div>

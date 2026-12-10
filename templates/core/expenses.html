@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+
+{% block title %}Spese & Detrazioni — Renovault{% endblock %}
+
+{% block content %}
+<div class="space-y-16">
+  <section class="space-y-4">
+    <h1 class="font-display text-4xl font-bold tracking-tight sm:text-5xl">
+      Spese &amp; Detrazioni
+    </h1>
+    <p class="max-w-prose text-base leading-relaxed text-base-content/70 sm:text-lg">
+      Gestione di fatture e pagamenti condivisi tra persone o conto comune, con separazione tra ristrutturazione e bonus mobili e proiezione dei rimborsi su 10 anni.
+    </p>
+  </section>
+
+  {% include "core/partials/expenses-workspace-partial.html" %}
+</div>
+
+<script>
+document.addEventListener('alpine:init', () => {
+  Alpine.data('refundChart', () => ({
+    activeYear: null,
+    activeRistr: '',
+    activeMobili: '',
+    activeTotal: '',
+    selectBar(year, ristr, mobili, total) {
+      this.activeYear = year;
+      this.activeRistr = ristr;
+      this.activeMobili = mobili;
+      this.activeTotal = total;
+    },
+    clearBar() {
+      this.activeYear = null;
+    }
+  }));
+
+  Alpine.data('expenseFilter', () => ({
+    category: 'all',
+    payingId: null,
+    matches(rowCategory) {
+      return this.category === 'all' || this.category === rowCategory;
+    }
+  }));
+
+  Alpine.data('expenseFormState', (initPaid) => ({
+    isPaid: initPaid,
+  }));
+});
+</script>
+{% endblock %}

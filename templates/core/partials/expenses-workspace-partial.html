@@ -1,0 +1,308 @@
+<div id="expenses-workspace" class="space-y-16">
+  {% if error_message %}
+    <div role="alert" class="alert alert-error alert-soft border border-error/30">
+      <span>{{ error_message }}</span>
+    </div>
+  {% endif %}
+
+  <section aria-label="Riepilogo economico" class="border border-base-300 bg-base-100/80">
+    <div class="stats stats-vertical w-full rounded-none bg-transparent md:stats-horizontal">
+      <div class="stat px-6 py-6 sm:px-8">
+        <div class="stat-title text-xs uppercase tracking-widest text-base-content/60">Pagato (lordo)</div>
+        <div class="stat-value font-display text-3xl font-bold tabular-nums">{{ summary.total_gross|floatformat:2 }} €</div>
+        <div class="stat-desc text-base-content/60">Da pagare: {{ summary.total_unpaid|floatformat:2 }} € ({{ summary.unpaid_count }} fatture)</div>
+      </div>
+      <div class="stat px-6 py-6 sm:px-8">
+        <div class="stat-title text-xs uppercase tracking-widest text-base-content/60">Rimborso fiscale (10 anni)</div>
+        <div class="stat-value font-display text-3xl font-bold text-primary tabular-nums">{{ summary.total_refund|floatformat:2 }} €</div>
+        <div class="stat-desc text-base-content/60">Sulle spese effettivamente pagate</div>
+      </div>
+      <div class="stat px-6 py-6 sm:px-8">
+        <div class="stat-title text-xs uppercase tracking-widest text-base-content/60">Costo netto effettivo</div>
+        <div class="stat-value font-display text-3xl font-bold tabular-nums">{{ summary.total_net|floatformat:2 }} €</div>
+        <div class="stat-desc text-base-content/60">Dopo le detrazioni di legge</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="grid grid-cols-1 gap-8 md:grid-cols-2">
+    <div class="border border-base-300 bg-base-100 p-8 space-y-4">
+      <div class="flex items-baseline justify-between border-b border-base-300 pb-3">
+        <h2 class="font-display text-xl font-medium tracking-tight">Ristrutturazione</h2>
+        <span class="badge badge-primary badge-outline badge-sm tabular-nums">Cap {{ summary.ristrutturazione_cap|floatformat:0 }} €</span>
+      </div>
+      <dl class="space-y-2 text-sm">
+        <div class="flex justify-between">
+          <dt class="text-base-content/70">Pagato lordo</dt>
+          <dd class="font-medium tabular-nums">{{ summary.ristrutturazione_gross|floatformat:2 }} €</dd>
+        </div>
+        <div class="flex justify-between">
+          <dt class="text-base-content/70">Importo detraibile</dt>
+          <dd class="tabular-nums">{{ summary.ristrutturazione_eligible|floatformat:2 }} €</dd>
+        </div>
+        <div class="flex justify-between">
+          <dt class="text-base-content/70">Rimborso totale (10 quote)</dt>
+          <dd class="font-medium text-primary tabular-nums">-{{ summary.ristrutturazione_refund|floatformat:2 }} €</dd>
+        </div>
+        <div class="flex justify-between border-t border-base-300/70 pt-2">
+          <dt class="font-medium">Costo netto</dt>
+          <dd class="font-bold tabular-nums">{{ summary.ristrutturazione_net|floatformat:2 }} €</dd>
+        </div>
+      </dl>
+    </div>
+
+    <div class="border border-base-300 bg-base-100 p-8 space-y-4">
+      <div class="flex items-baseline justify-between border-b border-base-300 pb-3">
+        <h2 class="font-display text-xl font-medium tracking-tight">Bonus Mobili</h2>
+        <span class="badge badge-secondary badge-outline badge-sm tabular-nums">Cap {{ summary.mobili_cap|floatformat:0 }} €</span>
+      </div>
+      <dl class="space-y-2 text-sm">
+        <div class="flex justify-between">
+          <dt class="text-base-content/70">Pagato lordo</dt>
+          <dd class="font-medium tabular-nums">{{ summary.mobili_gross|floatformat:2 }} €</dd>
+        </div>
+        <div class="flex justify-between">
+          <dt class="text-base-content/70">Importo detraibile</dt>
+          <dd class="tabular-nums">{{ summary.mobili_eligible|floatformat:2 }} €</dd>
+        </div>
+        <div class="flex justify-between">
+          <dt class="text-base-content/70">Rimborso totale (10 quote)</dt>
+          <dd class="font-medium text-secondary tabular-nums">-{{ summary.mobili_refund|floatformat:2 }} €</dd>
+        </div>
+        <div class="flex justify-between border-t border-base-300/70 pt-2">
+          <dt class="font-medium">Costo netto</dt>
+          <dd class="font-bold tabular-nums">{{ summary.mobili_net|floatformat:2 }} €</dd>
+        </div>
+      </dl>
+    </div>
+  </section>
+
+  <section class="border border-base-300 bg-base-100 p-8 space-y-6">
+    <div class="flex items-baseline justify-between border-b border-base-300 pb-3">
+      <h2 class="font-display text-2xl font-medium tracking-tight">Ripartizione spese</h2>
+      <a href="{% url 'settings_page' %}" class="text-xs link link-primary no-underline hover:underline">
+        Gestisci persone e conti →
+      </a>
+    </div>
+
+    {% if summary.people_balances %}
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {% for item in summary.people_balances %}
+          <div class="flex items-center justify-between border border-base-300/80 bg-base-200/40 px-5 py-4">
+            <div>
+              <div class="font-medium">{{ item.person.name }}</div>
+              <div class="text-xs text-base-content/70 tabular-nums">
+                Pagato diretto: {{ item.direct_paid|floatformat:2 }} € · Quota netta: {{ item.net_share|floatformat:2 }} €
+              </div>
+            </div>
+            <span class="text-sm font-semibold tabular-nums {% if item.balance >= 0 %}text-success{% else %}text-error{% endif %}">
+              {% if item.balance >= 0 %}+{% endif %}{{ item.balance|floatformat:2 }} €
+            </span>
+          </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="text-sm text-base-content/60">
+        Configura le persone in <a href="{% url 'settings_page' %}" class="link link-primary">Impostazioni</a> per calcolare quote e conguagli.
+      </p>
+    {% endif %}
+
+    {% if summary.settlements %}
+      <div class="border-t border-base-300 pt-4 space-y-2">
+        <h3 class="text-xs uppercase tracking-wider text-base-content/60">Conguaglio suggerito</h3>
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {% for s in summary.settlements %}
+            <div class="border border-primary/30 bg-primary/5 px-4 py-3 text-sm tabular-nums">
+              <strong>{{ s.from_person }}</strong> deve <strong>{{ s.amount|floatformat:2 }} €</strong> a <strong>{{ s.to_person }}</strong>
+            </div>
+          {% endfor %}
+        </div>
+      </div>
+    {% endif %}
+  </section>
+
+  <section class="border border-base-300 bg-base-100 p-8 space-y-6">
+    <div class="border-b border-base-300 pb-3">
+      <h2 class="font-display text-2xl font-medium tracking-tight">Nuova spesa / fattura</h2>
+    </div>
+
+    <form hx-post="{% url 'expense_create' %}" hx-target="#expenses-workspace" hx-swap="outerHTML">
+      {{ expense_form }}
+    </form>
+  </section>
+
+  <section x-data="expenseFilter()" class="border border-base-300 bg-base-100 p-8 space-y-6">
+    <div class="flex flex-col gap-4 border-b border-base-300 pb-4 sm:flex-row sm:items-center sm:justify-between">
+      <h2 class="font-display text-2xl font-medium tracking-tight">Registro spese ({{ summary.expense_count }})</h2>
+      <div class="flex flex-wrap gap-2">
+        <button type="button" class="btn btn-sm" :class="category === 'all' ? 'btn-primary' : 'btn-ghost'" @click="category = 'all'">Tutte</button>
+        <button type="button" class="btn btn-sm" :class="category === 'ristrutturazione' ? 'btn-primary' : 'btn-ghost'" @click="category = 'ristrutturazione'">Ristrutturazione</button>
+        <button type="button" class="btn btn-sm" :class="category === 'mobili' ? 'btn-secondary' : 'btn-ghost'" @click="category = 'mobili'">Bonus Mobili</button>
+      </div>
+    </div>
+
+    {% if expenses %}
+      <div class="overflow-x-auto">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>Fattura</th>
+              <th>Fornitore &amp; Descrizione</th>
+              <th>Categoria</th>
+              <th>Stato / Pagamento</th>
+              <th class="text-right">Detrazione</th>
+              <th class="text-right">Importo</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for expense in expenses %}
+              <tr x-show="matches('{{ expense.category }}')">
+                <td class="tabular-nums text-xs text-base-content/70">
+                  <div>{{ expense.date|date:"d/m/Y" }}</div>
+                  {% if expense.invoice_number %}
+                    <div class="font-mono text-[11px]">{{ expense.invoice_number }}</div>
+                  {% endif %}
+                </td>
+                <td>
+                  <div class="font-medium">{{ expense.title }}</div>
+                  {% if expense.supplier %}
+                    <div class="text-xs text-base-content/70">{{ expense.supplier.name }}</div>
+                  {% endif %}
+                  {% if expense.notes %}
+                    <div class="text-xs text-base-content/60">{{ expense.notes }}</div>
+                  {% endif %}
+                </td>
+                <td>
+                  {% if expense.category == 'ristrutturazione' %}
+                    <span class="badge badge-primary badge-outline badge-sm">Ristrutturazione</span>
+                  {% else %}
+                    <span class="badge badge-secondary badge-outline badge-sm">Mobili</span>
+                  {% endif %}
+                </td>
+                <td class="text-sm">
+                  {% if expense.is_paid %}
+                    <div>{{ expense.payer_label }}</div>
+                    <div class="text-xs text-base-content/60 tabular-nums">Pagata il {{ expense.payment_date|date:"d/m/Y" }}</div>
+                  {% else %}
+                    <div class="flex flex-col gap-2">
+                      <span class="badge badge-warning badge-outline badge-sm">Da pagare</span>
+                      <button
+                        type="button"
+                        class="btn btn-xs btn-outline w-fit"
+                        @click="payingId = payingId === {{ expense.pk }} ? null : {{ expense.pk }}"
+                      >
+                        Segna pagata
+                      </button>
+                      <form
+                        x-show="payingId === {{ expense.pk }}"
+                        x-cloak
+                        hx-post="{% url 'expense_mark_paid' expense.pk %}"
+                        hx-target="#expenses-workspace"
+                        hx-swap="outerHTML"
+                        class="space-y-2 border border-base-300 bg-base-200/50 p-3 min-w-52"
+                      >
+                        <input type="date" name="payment_date" value="{{ today }}" class="input input-bordered input-xs w-full tabular-nums" required />
+                        <select name="paid_by" class="select select-bordered select-xs w-full">
+                          <option value="">Conto comune (50/50)</option>
+                          {% for p in people %}
+                            <option value="{{ p.pk }}">{{ p.name }}</option>
+                          {% endfor %}
+                        </select>
+                        <select name="payment_account" class="select select-bordered select-xs w-full">
+                          <option value="">— Conto —</option>
+                          {% for acc in accounts %}
+                            <option value="{{ acc.pk }}">{{ acc.name }}</option>
+                          {% endfor %}
+                        </select>
+                        <button type="submit" class="btn btn-primary btn-xs w-full">Conferma pagamento</button>
+                      </form>
+                    </div>
+                  {% endif %}
+                </td>
+                <td class="text-right tabular-nums text-sm">{{ expense.effective_rate|floatformat:0 }}%</td>
+                <td class="text-right font-semibold tabular-nums">{{ expense.amount|floatformat:2 }} €</td>
+                <td class="text-right">
+                  <button
+                    type="button"
+                    class="btn btn-ghost btn-xs text-base-content/60 hover:text-error"
+                    hx-post="{% url 'expense_delete' expense.pk %}"
+                    hx-target="#expenses-workspace"
+                    hx-swap="outerHTML"
+                    title="Elimina spesa"
+                  >
+                    ✕
+                  </button>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p class="text-sm text-base-content/60">Nessuna spesa registrata finora.</p>
+    {% endif %}
+  </section>
+
+  <section x-data="refundChart()" class="border border-base-300 bg-base-100 p-8 space-y-6">
+    <div class="flex flex-col gap-3 border-b border-base-300 pb-4 sm:flex-row sm:items-baseline sm:justify-between">
+      <div>
+        <h2 class="font-display text-2xl font-medium tracking-tight">Rimborsi fiscali nei prossimi 10 anni</h2>
+        <p class="text-sm text-base-content/70">Quote annuali di recupero IRPEF calcolate sulle fatture pagate.</p>
+      </div>
+      <div class="flex items-center gap-4 text-xs">
+        <span class="inline-flex items-center gap-2">
+          <span class="inline-block size-3 bg-primary"></span>
+          Ristrutturazione
+        </span>
+        <span class="inline-flex items-center gap-2">
+          <span class="inline-block size-3 bg-secondary"></span>
+          Bonus Mobili
+        </span>
+      </div>
+    </div>
+
+    <div class="min-h-6 text-sm">
+      <template x-if="activeYear">
+        <div class="flex flex-wrap items-center gap-x-6 gap-y-1 text-base-content/80 tabular-nums">
+          <span class="font-display font-bold" x-text="activeYear"></span>
+          <span>Ristrutturazione: <strong class="text-primary" x-text="activeRistr + ' €'"></strong></span>
+          <span>Mobili: <strong class="text-secondary" x-text="activeMobili + ' €'"></strong></span>
+          <span>Totale annuo: <strong x-text="activeTotal + ' €'"></strong></span>
+        </div>
+      </template>
+      <template x-if="!activeYear">
+        <p class="text-base-content/60">Passa su una colonna per vedere il dettaglio esatto della rata annuale.</p>
+      </template>
+    </div>
+
+    <div class="grid grid-cols-10 items-end gap-2 sm:gap-4 h-56 pt-6 border-b border-base-300 pb-2">
+      {% for row in summary.yearly_schedule %}
+        <div
+          class="flex h-full flex-col items-center justify-end gap-2 group cursor-pointer"
+          @mouseenter="selectBar('{{ row.year }}', '{{ row.ristrutturazione_refund|floatformat:2 }}', '{{ row.mobili_refund|floatformat:2 }}', '{{ row.total_refund|floatformat:2 }}')"
+          @mouseleave="clearBar()"
+        >
+          <span class="text-[11px] font-medium tabular-nums text-base-content/70 hidden sm:inline">
+            {% if row.total_refund > 0 %}{{ row.total_refund|floatformat:0 }}€{% endif %}
+          </span>
+          <div class="flex w-full max-w-10 flex-1 flex-col justify-end bg-base-200/70">
+            {% if row.mobili_pct > 0 %}
+              <div
+                class="w-full bg-secondary transition-opacity duration-150 group-hover:opacity-85"
+                style="height: {{ row.mobili_pct|floatformat:1 }}%;"
+              ></div>
+            {% endif %}
+            {% if row.ristr_pct > 0 %}
+              <div
+                class="w-full bg-primary transition-opacity duration-150 group-hover:opacity-85"
+                style="height: {{ row.ristr_pct|floatformat:1 }}%;"
+              ></div>
+            {% endif %}
+          </div>
+          <span class="text-xs tabular-nums text-base-content/70">{{ row.year }}</span>
+        </div>
+      {% endfor %}
+    </div>
+  </section>
+</div>

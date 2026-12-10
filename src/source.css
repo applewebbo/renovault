@@ -1,0 +1,52 @@
+@import "tailwindcss";
+
+@font-face {
+  font-family: "Space Grotesk";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("/static/vendor/fonts/space-grotesk-500.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Space Grotesk";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("/static/vendor/fonts/space-grotesk-700.woff2") format("woff2");
+}
+
+@theme {
+  --font-display: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
+}
+
+@source "../templates";
+@source not "../.django_tailwind_cli/daisyui{,*}.mjs";
+@plugin "../.django_tailwind_cli/daisyui.mjs";
+@plugin "../.django_tailwind_cli/daisyui-theme.mjs" {
+  name: "light";
+  default: true;
+  --color-base-100: oklch(99% 0.003 85);
+  --color-base-200: oklch(97% 0.005 85);
+  --color-base-300: oklch(88% 0.008 85);
+  --color-base-content: oklch(22% 0.012 75);
+  --color-primary: oklch(44% 0.09 245);
+  --color-primary-content: oklch(98% 0.003 85);
+  --color-secondary: oklch(52% 0.11 38);
+  --color-secondary-content: oklch(98% 0.003 85);
+  --radius-box: 0.25rem;
+  --radius-field: 0.25rem;
+  --radius-selector: 0.25rem;
+  --border: 1px;
+}
+
+.architectural-sheet {
+  background-image:
+    linear-gradient(to right, oklch(22% 0.012 75 / 0.03) 1px, transparent 1px),
+    linear-gradient(to bottom, oklch(22% 0.012 75 / 0.03) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}

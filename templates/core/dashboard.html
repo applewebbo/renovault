@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+
+{% block title %}Ristrutturazione — Renovault{% endblock %}
+
+{% block content %}
+<div class="space-y-16">
+  <section class="space-y-4">
+    <h1 class="font-display text-4xl font-bold tracking-tight sm:text-5xl">
+      Progetto Ristrutturazione
+    </h1>
+    <p class="max-w-prose text-base leading-relaxed text-base-content/70 sm:text-lg">
+      Spazio di lavoro locale per tracciare scadenze operative, custodire la documentazione tecnica e calcolare le quote condivise.
+    </p>
+  </section>
+
+  <section aria-label="Riepilogo" class="border border-base-300 bg-base-100/80">
+    <div class="stats stats-vertical w-full rounded-none bg-transparent md:stats-horizontal">
+      <div class="stat px-6 py-6 sm:px-8">
+        <div class="stat-title text-xs uppercase tracking-widest text-base-content/60">Scadenze aperte</div>
+        <div class="stat-value font-display text-3xl font-bold tabular-nums">{{ open_deadlines_count }}</div>
+        <div class="stat-desc text-base-content/60">Pagamenti, pratiche e lavori</div>
+      </div>
+      <div class="stat px-6 py-6 sm:px-8">
+        <div class="stat-title text-xs uppercase tracking-widest text-base-content/60">Documenti archiviati</div>
+        <div class="stat-value font-display text-3xl font-bold tabular-nums">{{ documents_count }}</div>
+        <div class="stat-desc text-base-content/60">Pratiche, fatture e rilievi</div>
+      </div>
+      <div class="stat px-6 py-6 sm:px-8">
+        <div class="stat-title text-xs uppercase tracking-widest text-base-content/60">Costi condivisi (netto)</div>
+        <div class="stat-value font-display text-3xl font-bold tabular-nums">{{ summary.total_net|floatformat:2 }} €</div>
+        <div class="stat-desc text-base-content/60">Lordo {{ summary.total_gross|floatformat:2 }} € · Rimborso {{ summary.total_refund|floatformat:2 }} €</div>
+      </div>
+    </div>
+  </section>
+
+  <div class="grid grid-cols-1 gap-12 lg:grid-cols-12 lg:gap-16">
+    <div class="space-y-12 lg:col-span-7">
+      <section class="space-y-4">
+        <div class="flex items-baseline justify-between border-b border-base-300 pb-3">
+          <h2 class="font-display text-2xl font-medium tracking-tight">Scadenze</h2>
+          <a href="{% url 'deadlines' %}" class="link link-primary text-sm no-underline hover:underline">Apri scadenze →</a>
+        </div>
+        <div class="border border-base-300 bg-base-100 p-8 space-y-4">
+          {% if upcoming_deadlines %}
+            <ul class="divide-y divide-base-300/70">
+              {% for item in upcoming_deadlines %}
+                <li class="flex items-baseline justify-between py-2.5 first:pt-0 last:pb-0 text-sm">
+                  <span>{{ item.title }}</span>
+                  <span class="tabular-nums text-xs {% if item.is_overdue %}text-error font-semibold{% else %}text-base-content/70{% endif %}">
+                    {{ item.due_date|date:"d/m/Y" }}
+                  </span>
+                </li>
+              {% endfor %}
+            </ul>
+          {% else %}
+            <p class="text-sm leading-relaxed text-base-content/70">
+              Nessuna scadenza aperta. Aggiungi qui acconti, saldi e date chiave dei lavori.
+            </p>
+          {% endif %}
+          <div class="pt-3 border-t border-base-300/70">
+            <a href="{% url 'deadlines' %}" class="btn btn-outline btn-sm">Gestisci scadenze</a>
+          </div>
+        </div>
+      </section>
+
+      <section class="space-y-4">
+        <div class="flex items-baseline justify-between border-b border-base-300 pb-3">
+          <h2 class="font-display text-2xl font-medium tracking-tight">Costi condivisi</h2>
+          <a href="{% url 'expenses' %}" class="link link-primary text-sm no-underline hover:underline">Apri gestione spese →</a>
+        </div>
+        <div class="border border-base-300 bg-base-100 p-8 space-y-4">
+          <div class="flex items-baseline justify-between text-sm">
+            <span class="text-base-content/70">Voci registrate</span>
+            <span class="font-medium tabular-nums">{{ summary.expense_count }}</span>
+          </div>
+          <div class="flex items-baseline justify-between text-sm">
+            <span class="text-base-content/70">Ristrutturazione (lordo)</span>
+            <span class="font-medium tabular-nums">{{ summary.ristrutturazione_gross|floatformat:2 }} €</span>
+          </div>
+          <div class="flex items-baseline justify-between text-sm">
+            <span class="text-base-content/70">Bonus Mobili (lordo)</span>
+            <span class="font-medium tabular-nums">{{ summary.mobili_gross|floatformat:2 }} €</span>
+          </div>
+          <div class="pt-3 border-t border-base-300/70">
+            <a href="{% url 'expenses' %}" class="btn btn-primary btn-sm">Gestisci spese e detrazioni</a>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <aside class="lg:col-span-5">
+      <section class="space-y-4 border border-base-300 bg-base-100 p-8">
+        <div class="flex items-baseline justify-between border-b border-base-300 pb-3">
+          <h2 class="font-display text-2xl font-medium tracking-tight">Documentazione</h2>
+          <a href="{% url 'documents' %}" class="link link-primary text-sm no-underline hover:underline">Apri archivio →</a>
+        </div>
+        {% if recent_documents %}
+          <ul class="divide-y divide-base-300/70">
+            {% for doc in recent_documents %}
+              <li class="flex items-baseline justify-between py-2.5 first:pt-0 last:pb-0 text-sm">
+                <a href="{{ doc.file.url }}" target="_blank" class="link link-primary no-underline hover:underline">{{ doc.title }}</a>
+                <span class="text-xs text-base-content/60 tabular-nums">{{ doc.document_date|date:"d/m/Y" }}</span>
+              </li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p class="text-sm leading-relaxed text-base-content/70">
+            Archivio centralizzato per preventivi, fatture, bonifici parlanti, CILA, planimetrie e schede tecniche.
+          </p>
+        {% endif %}
+        <div class="pt-4 border-t border-base-300/70">
+          <a href="{% url 'documents' %}" class="btn btn-outline btn-sm">Carica documenti</a>
+        </div>
+      </section>
+    </aside>
+  </div>
+</div>
+{% endblock %}

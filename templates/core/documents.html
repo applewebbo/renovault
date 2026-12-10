@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+
+{% block title %}Documentazione — Renovault{% endblock %}
+
+{% block content %}
+<div class="space-y-16">
+  <section class="space-y-4">
+    <h1 class="font-display text-4xl font-bold tracking-tight sm:text-5xl">
+      Documentazione
+    </h1>
+    <p class="max-w-prose text-base leading-relaxed text-base-content/70 sm:text-lg">
+      Archivio locale di preventivi, fatture, bonifici parlanti, pratiche edilizie e schede tecniche.
+    </p>
+  </section>
+
+  {% include "core/partials/documents-workspace-partial.html" %}
+</div>
+{% endblock %}

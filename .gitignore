@@ -1,0 +1,30 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+# Django & Local DB / Media
+db.sqlite3
+db.sqlite3-*
+media/
+staticfiles/
+
+# Environment
+.env
+
+# Testing & Linting
+.coverage
+htmlcov/
+.pytest_cache/
+.ruff_cache/
+
+# Plans & Editor
+plans/
+.DS_Store
+.django_tailwind_cli/

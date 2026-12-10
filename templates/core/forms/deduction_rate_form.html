@@ -1,0 +1,30 @@
+<div class="grid grid-cols-1 gap-4 sm:grid-cols-4 sm:items-end">
+  <div class="space-y-1">
+    <label for="{{ form.year.id_for_label }}" class="text-xs uppercase tracking-wider text-base-content/70">
+      {{ form.year.label }}
+    </label>
+    {{ form.year }}
+    {% if form.year.errors %}
+      <p class="text-xs text-error">{{ form.year.errors|join:", " }}</p>
+    {% endif %}
+  </div>
+
+  <div class="space-y-1">
+    <label for="{{ form.category.id_for_label }}" class="text-xs uppercase tracking-wider text-base-content/70">
+      {{ form.category.label }}
+    </label>
+    {{ form.category }}
+  </div>
+
+  <div class="space-y-1">
+    <label for="{{ form.rate.id_for_label }}" class="text-xs uppercase tracking-wider text-base-content/70">
+      {{ form.rate.label }}
+    </label>
+    {{ form.rate }}
+    {% if form.rate.errors %}
+      <p class="text-xs text-error">{{ form.rate.errors|join:", " }}</p>
+    {% endif %}
+  </div>
+
+  <button type="submit" class="btn btn-primary btn-sm">Salva aliquota</button>
+</div>

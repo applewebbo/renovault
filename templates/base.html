@@ -1,0 +1,46 @@
+{% load static django_htmx tailwind_cli %}
+<!DOCTYPE html>
+<html lang="it" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}Renovault{% endblock %}</title>
+  {% tailwind_css %}
+  {% htmx_script %}
+  <script defer src="{% static 'vendor/js/alpine.min.js' %}"></script>
+</head>
+<body class="min-h-screen bg-base-200 text-base-content architectural-sheet antialiased" hx-headers='{"x-csrftoken": "{{ csrf_token }}"}'>
+  <header class="border-b border-base-300 bg-base-100/90 backdrop-blur-xs">
+    <div class="navbar mx-auto max-w-5xl px-6 py-4 sm:px-10">
+      <div class="navbar-start">
+        <a href="{% url 'home' %}" class="inline-flex items-center gap-3 group">
+          <svg
+            class="size-8 text-primary transition-transform duration-200 group-hover:scale-105"
+            viewBox="0 0 36 36"
+            fill="none"
+            xmlns="http://www.w3.org/2000/svg"
+            aria-hidden="true"
+          >
+            <rect x="2" y="2" width="32" height="32" stroke="currentColor" stroke-width="1.25" stroke-opacity="0.35" />
+            <path d="M7 29V15L18 7L29 15V29" stroke="currentColor" stroke-width="1.5" stroke-linejoin="miter" />
+            <path d="M13 29V20H23V29" stroke="currentColor" stroke-width="1.5" />
+            <path d="M18 7V15M18 15H29" stroke="currentColor" stroke-width="1.25" stroke-dasharray="2 2" stroke-opacity="0.7" />
+          </svg>
+          <span class="font-display text-2xl font-bold tracking-tight text-base-content">Renovault</span>
+        </a>
+      </div>
+      <div class="navbar-end gap-1 sm:gap-2">
+        <a href="{% url 'home' %}" class="btn btn-ghost btn-sm font-normal {% if request.resolver_match.url_name == 'home' %}text-base-content font-medium{% else %}text-base-content/70 hover:text-base-content{% endif %}">Panoramica</a>
+        <a href="{% url 'deadlines' %}" class="btn btn-ghost btn-sm font-normal {% if request.resolver_match.url_name == 'deadlines' %}text-base-content font-medium{% else %}text-base-content/70 hover:text-base-content{% endif %}">Scadenze</a>
+        <a href="{% url 'documents' %}" class="btn btn-ghost btn-sm font-normal {% if request.resolver_match.url_name == 'documents' %}text-base-content font-medium{% else %}text-base-content/70 hover:text-base-content{% endif %}">Documenti</a>
+        <a href="{% url 'expenses' %}" class="btn btn-ghost btn-sm font-normal {% if request.resolver_match.url_name == 'expenses' %}text-base-content font-medium{% else %}text-base-content/70 hover:text-base-content{% endif %}">Spese</a>
+        <a href="{% url 'settings_page' %}" class="btn btn-ghost btn-sm font-normal {% if request.resolver_match.url_name == 'settings_page' %}text-base-content font-medium{% else %}text-base-content/70 hover:text-base-content{% endif %}">Impostazioni</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="mx-auto max-w-5xl px-6 py-14 sm:px-10 sm:py-20">
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

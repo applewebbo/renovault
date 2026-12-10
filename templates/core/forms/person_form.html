@@ -1,0 +1,12 @@
+<div class="flex flex-col gap-3 sm:flex-row sm:items-end">
+  <div class="flex-1 space-y-1">
+    <label for="{{ form.name.id_for_label }}" class="text-xs uppercase tracking-wider text-base-content/70">
+      {{ form.name.label }}
+    </label>
+    {{ form.name }}
+    {% if form.name.errors %}
+      <p class="text-xs text-error">{{ form.name.errors|join:", " }}</p>
+    {% endif %}
+  </div>
+  <button type="submit" class="btn btn-primary">Aggiungi persona</button>
+</div>
