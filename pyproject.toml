@@ -8,6 +8,8 @@ dependencies = [
     "django>=6.1.4",
     "django-htmx>=1.29.0",
     "django-tailwind-cli>=4.10.1",
+    "google-auth>=2.63.4",
+    "gspread>=6.2.1",
 ]
 
 [dependency-groups]

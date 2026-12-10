@@ -1,0 +1,24 @@
+<div class="space-y-4">
+  <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+    <div class="space-y-1">
+      <label for="{{ form.spreadsheet_id.id_for_label }}" class="text-xs uppercase tracking-wider text-base-content/70">
+        {{ form.spreadsheet_id.label }}
+      </label>
+      {{ form.spreadsheet_id }}
+    </div>
+
+    <div class="space-y-1">
+      <label for="{{ form.credentials_file.id_for_label }}" class="text-xs uppercase tracking-wider text-base-content/70">
+        {{ form.credentials_file.label }}
+      </label>
+      {{ form.credentials_file }}
+    </div>
+  </div>
+
+  <label class="flex items-center gap-2 text-sm cursor-pointer">
+    {{ form.auto_sync }}
+    <span>{{ form.auto_sync.label }}</span>
+  </label>
+
+  <button type="submit" class="btn btn-primary btn-sm">Salva configurazione Google</button>
+</div>

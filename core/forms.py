@@ -226,6 +226,38 @@ class ExpenseForm(forms.ModelForm):
         return instance
 
 
+class GoogleSyncForm(forms.Form):
+    """Form to configure Google Sheets one-way synchronization."""
+
+    template_name = "core/forms/google_sync_form.html"
+
+    spreadsheet_id = forms.CharField(
+        label="ID o URL del foglio Google",
+        required=False,
+        widget=forms.TextInput(
+            attrs={
+                "class": "input input-bordered w-full font-mono text-sm",
+                "placeholder": "https://docs.google.com/spreadsheets/d/...",
+            }
+        ),
+    )
+    auto_sync = forms.BooleanField(
+        label="Sincronizza automaticamente ad ogni modifica",
+        required=False,
+        widget=forms.CheckboxInput(attrs={"class": "checkbox checkbox-primary checkbox-sm"}),
+    )
+    credentials_file = forms.FileField(
+        label="File JSON credenziali Google (Service Account o OAuth)",
+        required=False,
+        widget=forms.ClearableFileInput(
+            attrs={
+                "class": "file-input file-input-bordered w-full",
+                "accept": ".json,application/json",
+            }
+        ),
+    )
+
+
 class DeadlineForm(forms.ModelForm):
     """Form to record a renovation deadline."""
 

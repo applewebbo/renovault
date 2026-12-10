@@ -270,4 +270,66 @@
       </form>
     </div>
   </section>
+
+  <section id="google-sync" class="border border-base-300 bg-base-100 p-8 space-y-6">
+    <div class="flex flex-col gap-2 border-b border-base-300 pb-3 sm:flex-row sm:items-baseline sm:justify-between">
+      <div>
+        <h2 class="font-display text-2xl font-medium tracking-tight">Sincronizzazione Google Sheets</h2>
+        <p class="text-sm text-base-content/70">
+          Esportazione monodirezionale (App → Foglio Google) e importazione iniziale da un foglio esistente condiviso.
+        </p>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <button
+          type="button"
+          class="btn btn-outline btn-sm"
+          hx-post="{% url 'google_import_now' %}"
+          hx-target="#settings-workspace"
+          hx-swap="outerHTML"
+          hx-confirm="Importare i dati dal Google Sheet nel database locale?"
+        >
+          Importa da Google Sheet
+        </button>
+        <button
+          type="button"
+          class="btn btn-primary btn-sm"
+          hx-post="{% url 'google_sync_now' %}"
+          hx-target="#settings-workspace"
+          hx-swap="outerHTML"
+        >
+          Sincronizza ora
+        </button>
+      </div>
+    </div>
+
+    <form
+      hx-post="{% url 'google_sync_save' %}"
+      hx-target="#settings-workspace"
+      hx-swap="outerHTML"
+      hx-encoding="multipart/form-data"
+    >
+      {{ google_sync_form }}
+    </form>
+
+    <div class="border-t border-base-300 pt-4 text-xs text-base-content/70 space-y-1">
+      <div>
+        <strong>Service Account:</strong>
+        {% if service_account_email %}
+          <code class="text-base-content">{{ service_account_email }}</code>
+          <span class="text-base-content/60">(condividi il foglio Google in modifica con questa email)</span>
+        {% else %}
+          <span>Non ancora caricato</span>
+        {% endif %}
+      </div>
+      {% if sync_cfg.last_synced_at %}
+        <div class="tabular-nums">
+          <strong>Ultima sincronizzazione:</strong> {{ sync_cfg.last_synced_at|date:"d/m/Y H:i" }} — {{ sync_cfg.last_status }}
+        </div>
+      {% elif sync_cfg.last_status %}
+        <div>
+          <strong>Stato:</strong> {{ sync_cfg.last_status }}
+        </div>
+      {% endif %}
+    </div>
+  </section>
 </div>

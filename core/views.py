@@ -1,5 +1,6 @@
 from datetime import date
 
+from django.conf import settings
 from django.db import transaction
 from django.db.models import Count, ProtectedError
 from django.http import HttpRequest, HttpResponse
@@ -13,11 +14,28 @@ from core.forms import (
     DeductionRateForm,
     DocumentForm,
     ExpenseForm,
+    GoogleSyncForm,
     PersonForm,
     SupplierForm,
 )
-from core.models import Account, Deadline, DeductionRate, Document, Expense, Person, Supplier
+from core.models import (
+    Account,
+    Deadline,
+    DeductionRate,
+    Document,
+    Expense,
+    GoogleSyncSettings,
+    Person,
+    Supplier,
+)
 from core.services import calculate_expenses_summary, get_deduction_rate, suggest_deduction_rate
+from core.sheets_sync import (
+    extract_spreadsheet_id,
+    get_service_account_email,
+    import_from_google_sheets,
+    sync_if_enabled,
+    sync_to_google_sheets,
+)
 
 
 def _workspace_context(
@@ -81,6 +99,7 @@ def expense_create(request: HttpRequest) -> HttpResponse:
     form = ExpenseForm(request.POST)
     if form.is_valid():
         form.save()
+        sync_if_enabled()
         return _render_workspace(request)
     return _render_workspace(request, expense_form=form)
 
@@ -101,6 +120,7 @@ def expense_mark_paid(request: HttpRequest, pk: int) -> HttpResponse:
     expense.payment_account_id = int(account_id) if account_id else None
     expense.deduction_rate = get_deduction_rate(expense.category, payment_date)
     expense.save(update_fields=["payment_date", "paid_by", "payment_account", "deduction_rate"])
+    sync_if_enabled()
     return _render_workspace(request)
 
 
@@ -109,6 +129,7 @@ def expense_delete(request: HttpRequest, pk: int) -> HttpResponse:
     """Delete an expense."""
     expense = get_object_or_404(Expense, pk=pk)
     expense.delete()
+    sync_if_enabled()
     return _render_workspace(request)
 
 
@@ -142,12 +163,23 @@ def _settings_context(
             }
         )
 
+    sync_cfg = GoogleSyncSettings.get_solo()
+    default_sync_form = GoogleSyncForm(
+        initial={
+            "spreadsheet_id": sync_cfg.spreadsheet_id,
+            "auto_sync": sync_cfg.auto_sync,
+        }
+    )
+
     return {
         "people": Person.objects.annotate(expense_count=Count("expenses")).all(),
         "accounts": Account.objects.all(),
         "suppliers": Supplier.objects.all(),
         "deduction_rates": configured_rates,
         "rate_matrix": rate_matrix,
+        "sync_cfg": sync_cfg,
+        "service_account_email": get_service_account_email(),
+        "google_sync_form": default_sync_form,
         "person_form": person_form or PersonForm(),
         "account_form": account_form or AccountForm(),
         "supplier_form": supplier_form or SupplierForm(),
@@ -269,7 +301,39 @@ def deduction_rate_delete(request: HttpRequest, pk: int) -> HttpResponse:
     """Delete a configured annual deduction rate."""
     rule = get_object_or_404(DeductionRate, pk=pk)
     rule.delete()
+    sync_if_enabled()
     return _render_settings(request)
+
+
+@require_POST
+def google_sync_save(request: HttpRequest) -> HttpResponse:
+    """Save Google Sheets spreadsheet ID, auto-sync toggle, and Service Account JSON."""
+    form = GoogleSyncForm(request.POST, request.FILES)
+    if form.is_valid():
+        cfg = GoogleSyncSettings.get_solo()
+        cfg.spreadsheet_id = extract_spreadsheet_id(form.cleaned_data["spreadsheet_id"])
+        cfg.auto_sync = form.cleaned_data["auto_sync"]
+        cfg.save(update_fields=["spreadsheet_id", "auto_sync"])
+
+        creds_file = form.cleaned_data.get("credentials_file")
+        if creds_file is not None:
+            settings.GOOGLE_CREDENTIALS_PATH.parent.mkdir(parents=True, exist_ok=True)
+            settings.GOOGLE_CREDENTIALS_PATH.write_bytes(creds_file.read())
+    return _render_settings(request)
+
+
+@require_POST
+def google_sync_now(request: HttpRequest) -> HttpResponse:
+    """Trigger an immediate one-way sync to Google Sheets."""
+    ok, msg = sync_to_google_sheets(force=True)
+    return _render_settings(request, error_message="" if ok else msg)
+
+
+@require_POST
+def google_import_now(request: HttpRequest) -> HttpResponse:
+    """Import data from an existing Google Sheet into the local SQLite database."""
+    ok, msg = import_from_google_sheets()
+    return _render_settings(request, error_message="" if ok else msg)
 
 
 def _deadlines_context(*, deadline_form: DeadlineForm | None = None) -> dict:
@@ -301,6 +365,7 @@ def deadline_create(request: HttpRequest) -> HttpResponse:
     form = DeadlineForm(request.POST)
     if form.is_valid():
         form.save()
+        sync_if_enabled()
         return _render_deadlines(request)
     return _render_deadlines(request, deadline_form=form)
 
@@ -311,6 +376,7 @@ def deadline_toggle(request: HttpRequest, pk: int) -> HttpResponse:
     deadline = get_object_or_404(Deadline, pk=pk)
     deadline.is_completed = not deadline.is_completed
     deadline.save(update_fields=["is_completed"])
+    sync_if_enabled()
     return _render_deadlines(request)
 
 
@@ -319,6 +385,7 @@ def deadline_delete(request: HttpRequest, pk: int) -> HttpResponse:
     """Delete a deadline."""
     deadline = get_object_or_404(Deadline, pk=pk)
     deadline.delete()
+    sync_if_enabled()
     return _render_deadlines(request)
 
 
@@ -350,6 +417,7 @@ def document_create(request: HttpRequest) -> HttpResponse:
     form = DocumentForm(request.POST, request.FILES)
     if form.is_valid():
         form.save()
+        sync_if_enabled()
         return _render_documents(request)
     return _render_documents(request, document_form=form)
 
@@ -360,4 +428,5 @@ def document_delete(request: HttpRequest, pk: int) -> HttpResponse:
     doc = get_object_or_404(Document, pk=pk)
     doc.file.delete(save=False)
     doc.delete()
+    sync_if_enabled()
     return _render_documents(request)

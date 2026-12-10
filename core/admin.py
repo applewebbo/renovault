@@ -1,6 +1,15 @@
 from django.contrib import admin
 
-from core.models import Account, Deadline, DeductionRate, Document, Expense, Person, Supplier
+from core.models import (
+    Account,
+    Deadline,
+    DeductionRate,
+    Document,
+    Expense,
+    GoogleSyncSettings,
+    Person,
+    Supplier,
+)
 
 
 @admin.register(Person)
@@ -25,6 +34,11 @@ class SupplierAdmin(admin.ModelAdmin):
 class DeductionRateAdmin(admin.ModelAdmin):
     list_display = ("year", "category", "rate")
     list_filter = ("year", "category")
+
+
+@admin.register(GoogleSyncSettings)
+class GoogleSyncSettingsAdmin(admin.ModelAdmin):
+    list_display = ("spreadsheet_id", "auto_sync", "last_synced_at", "last_status")
 
 
 @admin.register(Expense)

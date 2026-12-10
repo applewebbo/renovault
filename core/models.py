@@ -167,6 +167,28 @@ class DeductionRate(models.Model):
         return f"{self.get_category_display()} {self.year}: {self.rate}%"
 
 
+class GoogleSyncSettings(models.Model):
+    """Singleton configuration for one-way Google Sheets synchronization."""
+
+    spreadsheet_id = models.CharField("ID o URL Google Sheet", max_length=255, blank=True)
+    auto_sync = models.BooleanField("Sincronizzazione automatica", default=True)
+    last_synced_at = models.DateTimeField("Ultima sincronizzazione", null=True, blank=True)
+    last_status = models.CharField("Stato", max_length=255, blank=True)
+
+    class Meta:
+        verbose_name = "Sincronizzazione Google Sheets"
+        verbose_name_plural = "Sincronizzazione Google Sheets"
+
+    def __str__(self) -> str:
+        return f"Google Sheet ({self.spreadsheet_id or 'non configurato'})"
+
+    @classmethod
+    def get_solo(cls) -> GoogleSyncSettings:
+        """Return the singleton settings row, creating it if needed."""
+        obj, _ = cls.objects.get_or_create(pk=1)
+        return obj
+
+
 class Deadline(models.Model):
     """Renovation deadline (payment, permit, or work milestone)."""
 

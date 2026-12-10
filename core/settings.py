@@ -15,6 +15,11 @@ from pathlib import Path
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
+DATA_DIR = (
+    Path(os.environ["RENOVAULT_DATA_DIR"]).expanduser()
+    if os.environ.get("RENOVAULT_DATA_DIR")
+    else BASE_DIR
+)
 
 
 # Quick-start development settings - unsuitable for production
@@ -88,7 +93,7 @@ FORM_RENDERER = "django.forms.renderers.TemplatesSetting"
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.sqlite3",
-        "NAME": BASE_DIR / "db.sqlite3",
+        "NAME": DATA_DIR / "db.sqlite3",
     }
 }
 
@@ -132,7 +137,8 @@ STATICFILES_DIRS = [BASE_DIR / "static"]
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
 MEDIA_URL = "media/"
-MEDIA_ROOT = BASE_DIR / "media"
+MEDIA_ROOT = DATA_DIR / "media"
+GOOGLE_CREDENTIALS_PATH = DATA_DIR / "google_service_account.json"
 
 # DJANGO-TAILWIND-CLI
 TAILWIND_CLI_SRC_CSS = "src/source.css"
