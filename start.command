@@ -51,8 +51,8 @@ for p in range(8000, 8100):
 uv run python manage.py migrate
 uv run python manage.py tailwind build
 
-# ── 6. Apri il browser dopo 2 secondi ────────────────────────────────────────
-(sleep 2 && open "http://127.0.0.1:$PORT") &
+# ── 6. Apri una nuova scheda nel browser dopo 2 secondi ───────────────────────
+(sleep 2 && uv run python -m webbrowser -t "http://127.0.0.1:$PORT") &
 
 # ── 7. Avvia il server ────────────────────────────────────────────────────────
 echo ""
