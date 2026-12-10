@@ -43,8 +43,8 @@ REM ── 6. Migrazioni database e CSS (idempotente) ────────�
 uv run python manage.py migrate
 uv run python manage.py tailwind build
 
-REM ── 7. Apri una nuova scheda nel browser e avvia il server ──────────────────
-start "" /b cmd /c "timeout /t 2 /nobreak >nul && uv run python -m webbrowser -t http://127.0.0.1:%PORT%"
+REM ── 7. Apri una nuova finestra del browser e avvia il server ─────────────────
+start "" /b cmd /c "timeout /t 2 /nobreak >nul && uv run python -m webbrowser -n http://127.0.0.1:%PORT%"
 
 echo.
 echo Renovault in esecuzione su http://127.0.0.1:%PORT%

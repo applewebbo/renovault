@@ -51,8 +51,32 @@ for p in range(8000, 8100):
 uv run python manage.py migrate
 uv run python manage.py tailwind build
 
-# ── 6. Apri una nuova scheda nel browser dopo 2 secondi ───────────────────────
-(sleep 2 && uv run python -m webbrowser -t "http://127.0.0.1:$PORT") &
+# ── 6. Apri una nuova finestra separata del browser dopo 2 secondi ───────────
+(
+    sleep 2
+    URL="http://127.0.0.1:$PORT"
+    DEFAULT_BROWSER=$(defaults read com.apple.LaunchServices/com.apple.launchservices.secure LSHandlers 2>/dev/null | awk '/LSHandlerURLScheme = https;/{found=1} found && /LSHandlerRoleAll/{gsub(/["; ]/, "", $3); print $3; exit}')
+    case "$DEFAULT_BROWSER" in
+        *chrome*)
+            open -a "Google Chrome" --args --new-window "$URL"
+            ;;
+        *brave*)
+            open -a "Brave Browser" --args --new-window "$URL"
+            ;;
+        *edgemac*|*edge*)
+            open -a "Microsoft Edge" --args --new-window "$URL"
+            ;;
+        *firefox*)
+            open -a "Firefox" --args -new-window "$URL"
+            ;;
+        *safari*|"")
+            osascript -e "tell application \"Safari\" to make new document with properties {URL:\"$URL\"}" -e "tell application \"Safari\" to activate" 2>/dev/null || uv run python -m webbrowser -n "$URL"
+            ;;
+        *)
+            uv run python -m webbrowser -n "$URL"
+            ;;
+    esac
+) &
 
 # ── 7. Avvia il server ────────────────────────────────────────────────────────
 echo ""
