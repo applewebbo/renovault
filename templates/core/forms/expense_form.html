@@ -78,6 +78,13 @@
       {% endif %}
     </div>
 
+    <div class="space-y-1">
+      <label for="{{ form.deducted_by.id_for_label }}" class="text-xs uppercase tracking-wider text-base-content/70">
+        {{ form.deducted_by.label }}
+      </label>
+      {{ form.deducted_by }}
+    </div>
+
     <div class="space-y-1 sm:col-span-2 lg:col-span-3">
       <label for="{{ form.notes.id_for_label }}" class="text-xs uppercase tracking-wider text-base-content/70">
         {{ form.notes.label }}

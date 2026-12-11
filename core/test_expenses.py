@@ -2,6 +2,7 @@ from datetime import date
 from decimal import Decimal
 
 import pytest
+import time_machine
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
 
@@ -436,3 +437,86 @@ def test_expense_creation_requires_documents_and_mark_paid_with_receipt(client, 
         Document.Category.FATTURA,
         Document.Category.BONIFICO,
     }
+
+
+@pytest.mark.django_db
+@time_machine.travel("2026-06-15")
+def test_decoupled_payment_and_deduction_beneficiary(client, settings, tmp_path):
+    settings.MEDIA_ROOT = tmp_path
+    marco = Person.objects.create(name="Marco")
+    giulia = Person.objects.create(name="Giulia")
+
+    # Jointly paid expense (paid_by=None) deducted 100% by Marco
+    res_create = client.post(
+        reverse("expense_create"),
+        data={
+            "title": "Infissi",
+            "amount": "10000.00",
+            "date": "2026-06-10",
+            "category": Expense.Category.RISTRUTTURAZIONE,
+            "is_paid": "on",
+            "payment_date": "2026-06-15",
+            "paid_by": "",
+            "deducted_by": str(marco.pk),
+            "invoice_file": SimpleUploadedFile(
+                "infissi.pdf", b"%PDF-1.4", content_type="application/pdf"
+            ),
+            "receipt_file": SimpleUploadedFile(
+                "bon_infissi.pdf", b"%PDF-1.4", content_type="application/pdf"
+            ),
+        },
+        HTTP_HX_REQUEST="true",
+    )
+    assert res_create.status_code == 200
+    exp = Expense.objects.get(title="Infissi")
+    assert exp.paid_by is None
+    assert exp.deducted_by == marco
+    assert exp.deduction_label == "Marco"
+    assert "Detr.: Marco" in res_create.content.decode()
+
+    summary = calculate_expenses_summary()
+    shares_by_name = {s["name"]: s for s in summary["ristrutturazione_person_shares"]}
+    assert shares_by_name["Marco"]["total_refund"] == Decimal("5000.00")
+    assert shares_by_name["Marco"]["annual_refund"] == Decimal("500.00")
+    assert shares_by_name["Giulia"]["total_refund"] == Decimal("0.00")
+    assert shares_by_name["Giulia"]["annual_refund"] == Decimal("0.00")
+
+    balances_by_name = {b["person"].name: b for b in summary["people_balances"]}
+    assert balances_by_name["Marco"]["direct_paid"] == Decimal("0.00")
+    assert balances_by_name["Marco"]["gross_share"] == Decimal("5000.00")
+    assert balances_by_name["Marco"]["net_share"] == Decimal("0.00")
+    assert balances_by_name["Marco"]["balance"] == Decimal("0.00")
+    assert balances_by_name["Giulia"]["direct_paid"] == Decimal("0.00")
+    assert balances_by_name["Giulia"]["gross_share"] == Decimal("5000.00")
+    assert balances_by_name["Giulia"]["net_share"] == Decimal("5000.00")
+    assert balances_by_name["Giulia"]["balance"] == Decimal("0.00")
+    assert summary["settlements"] == []
+
+    # Unpaid expense marked paid with single-person deduction for Giulia
+    unpaid = Expense.objects.create(
+        title="Divano",
+        amount=Decimal("2000.00"),
+        date=date(2026, 6, 12),
+        category=Expense.Category.MOBILI,
+    )
+    assert unpaid.deduction_label == "Condivisa"
+    res_pay = client.post(
+        reverse("expense_mark_paid", args=[unpaid.pk]),
+        data={
+            "payment_date": "2026-06-15",
+            "paid_by": "",
+            "deducted_by": str(giulia.pk),
+            "receipt_file": SimpleUploadedFile(
+                "bon_divano.pdf", b"%PDF-1.4", content_type="application/pdf"
+            ),
+        },
+        HTTP_HX_REQUEST="true",
+    )
+    assert res_pay.status_code == 200
+    unpaid.refresh_from_db()
+    assert unpaid.deducted_by == giulia
+
+    summary2 = calculate_expenses_summary()
+    mobili_shares = {s["name"]: s for s in summary2["mobili_person_shares"]}
+    assert mobili_shares["Giulia"]["total_refund"] == Decimal("1000.00")
+    assert mobili_shares["Marco"]["total_refund"] == Decimal("0.00")

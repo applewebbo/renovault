@@ -47,13 +47,15 @@ document.addEventListener('alpine:init', () => {
     category: 'all',
     payTitle: '',
     payAmount: '',
+    payDeductedBy: '',
     matches(rowCategory) {
       return this.category === 'all' || this.category === rowCategory;
     },
-    openPayModal(url, title, amount) {
+    openPayModal(url, title, amount, deductedById = '') {
       this.payTitle = title;
       this.payAmount = amount;
       this.$refs.payForm.reset();
+      this.payDeductedBy = deductedById || '';
       this.$refs.payForm.setAttribute('hx-post', url);
       htmx.process(this.$refs.payForm);
       this.$refs.payModal.showModal();

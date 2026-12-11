@@ -26,7 +26,7 @@ class Account(models.Model):
 
     name = models.CharField("Nome conto", max_length=100, unique=True)
     iban = models.CharField("IBAN", max_length=34, blank=True)
-    is_joint = models.BooleanField("Conto comune (50/50)", default=True)
+    is_joint = models.BooleanField("Conto condiviso", default=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -95,6 +95,14 @@ class Expense(models.Model):
         blank=True,
         related_name="expenses",
     )
+    deducted_by = models.ForeignKey(
+        Person,
+        verbose_name="Detratta da",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="deducted_expenses",
+    )
     payment_account = models.ForeignKey(
         Account,
         verbose_name="Conto di pagamento",
@@ -135,6 +143,13 @@ class Expense(models.Model):
             return self.paid_by.name
         if self.payment_account:
             return self.payment_account.name
+        return "Condivisa"
+
+    @property
+    def deduction_label(self) -> str:
+        """Return the deduction beneficiary's name or 'Condivisa'."""
+        if self.deducted_by:
+            return self.deducted_by.name
         return "Condivisa"
 
 

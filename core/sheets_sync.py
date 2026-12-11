@@ -64,7 +64,11 @@ def get_service_account_email() -> str:
 def build_sheets_payload() -> dict[str, list[list[Any]]]:
     """Build tabular data for all 5 Google Sheets tabs."""
     summary = calculate_expenses_summary()
-    expenses = list(Expense.objects.select_related("paid_by", "supplier", "payment_account").all())
+    expenses = list(
+        Expense.objects.select_related(
+            "paid_by", "deducted_by", "supplier", "payment_account"
+        ).all()
+    )
     rates_map = {(r.year, r.category): r.rate for r in DeductionRate.objects.all()}
     deadlines = list(Deadline.objects.all())
     documents = list(Document.objects.all())
@@ -143,6 +147,7 @@ def build_sheets_payload() -> dict[str, list[list[Any]]]:
             "Stato",
             "Data pagamento",
             "Pagato da",
+            "Detratta da",
             "Importo (€)",
         ]
     ]
@@ -163,6 +168,7 @@ def build_sheets_payload() -> dict[str, list[list[Any]]]:
                 "Pagata" if exp.is_paid else "Da pagare",
                 exp.payment_date.strftime("%d/%m/%Y") if exp.payment_date else "",
                 exp.payer_label,
+                exp.deduction_label,
                 float(exp.amount),
             ]
         )
@@ -202,7 +208,9 @@ def build_sheets_payload() -> dict[str, list[list[Any]]]:
     for p in people:
         config_rows.append(["Persona", p.name, "", ""])
     for acc in accounts:
-        config_rows.append(["Conto", acc.name, acc.iban, "50/50" if acc.is_joint else "Personale"])
+        config_rows.append(
+            ["Conto", acc.name, acc.iban, "Condiviso" if acc.is_joint else "Personale"]
+        )
     for sup in suppliers:
         config_rows.append(["Fornitore", sup.name, sup.vat_number, sup.iban])
     for r in rates:
@@ -414,7 +422,7 @@ def _build_formatting_requests(
                 )
     if len(payload[TAB_EXPENSES]) > 1:
         requests.append(
-            _currency_format_request(sheet_ids[TAB_EXPENSES], 1, len(payload[TAB_EXPENSES]), 9, 10)
+            _currency_format_request(sheet_ids[TAB_EXPENSES], 1, len(payload[TAB_EXPENSES]), 10, 11)
         )
     if len(payload[TAB_DEADLINES]) > 1:
         requests.append(
@@ -556,7 +564,7 @@ def import_from_google_sheets(
                     elif section == "Conto":
                         _, created = Account.objects.get_or_create(
                             name=name,
-                            defaults={"iban": d1, "is_joint": d2 == "50/50"},
+                            defaults={"iban": d1, "is_joint": d2 in {"Condiviso", "50/50"}},
                         )
                         counts["conti"] += int(created)
                     elif section == "Fornitore":
@@ -599,7 +607,12 @@ def import_from_google_sheets(
                     rate_val = _parse_sheet_decimal(row[5]) or Decimal("50.00")
                     pay_date = _parse_sheet_date(row[7])
                     payer_name = row[8].strip()
-                    amount = _parse_sheet_decimal(row[9])
+                    if len(row) >= 11:
+                        deducted_name = row[9].strip()
+                        amount = _parse_sheet_decimal(row[10])
+                    else:
+                        deducted_name = ""
+                        amount = _parse_sheet_decimal(row[9])
                     if amount is None:
                         continue
 
@@ -609,6 +622,7 @@ def import_from_google_sheets(
                         suppliers_by_name[sup_name] = supplier
 
                     paid_by = people_by_name.get(payer_name)
+                    deducted_by = people_by_name.get(deducted_name)
                     payment_account = accounts_by_name.get(payer_name)
 
                     _, created = Expense.objects.get_or_create(
@@ -622,6 +636,7 @@ def import_from_google_sheets(
                             "deduction_rate": rate_val,
                             "payment_date": pay_date,
                             "paid_by": paid_by,
+                            "deducted_by": deducted_by,
                             "payment_account": payment_account,
                         },
                     )

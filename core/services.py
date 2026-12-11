@@ -55,14 +55,16 @@ def _compute_category_deductions(
     expenses: list[Expense],
     category: str,
     rates_map: dict[tuple[int, str], Decimal],
-) -> tuple[Decimal, Decimal, Decimal, dict[int, Decimal]]:
-    """Return gross, eligible, total refund, and per-year refund map for one category."""
+    people: list[Person],
+) -> tuple[Decimal, Decimal, Decimal, dict[int, Decimal], dict[int, Decimal]]:
+    """Return gross, eligible, total refund, per-year map, and per-person refund map."""
     cap = CATEGORY_CAPS[category]
     remaining_cap = cap
     gross = Decimal("0.00")
     eligible = Decimal("0.00")
     total_refund = Decimal("0.00")
     yearly_map: dict[int, Decimal] = defaultdict(lambda: Decimal("0.00"))
+    refund_by_person: dict[int, Decimal] = {p.id: Decimal("0.00") for p in people}
 
     cat_expenses = sorted(
         (e for e in expenses if e.category == category and e.payment_date is not None),
@@ -82,21 +84,28 @@ def _compute_category_deductions(
         )
         exp_refund = _q2(eligible_part * rate / Decimal("100"))
         total_refund += exp_refund
+        if exp.deducted_by_id in refund_by_person:
+            refund_by_person[exp.deducted_by_id] += exp_refund
+        elif people:
+            per_person_refund = exp_refund / Decimal(len(people))
+            for person in people:
+                refund_by_person[person.id] += per_person_refund
+
         annual_quote = _q2(exp_refund / Decimal(DEDUCTION_YEARS))
         first_year = pay_date.year + 1  # type: ignore[union-attr]
         for offset in range(DEDUCTION_YEARS):
             yearly_map[first_year + offset] += annual_quote
 
-    return _q2(gross), _q2(eligible), _q2(total_refund), yearly_map
+    return _q2(gross), _q2(eligible), _q2(total_refund), yearly_map, refund_by_person
 
 
 def _compute_people_balances(
     expenses: list[Expense],
     people: list[Person],
     total_gross: Decimal,
-    total_net: Decimal,
+    refund_by_person: dict[int, Decimal],
 ) -> tuple[list[dict], list[dict]]:
-    """Compute per-person paid totals, shares, and settlement transfers."""
+    """Compute per-person paid totals, net shares after deductions, and settlement transfers."""
     if not people:
         return [], []
 
@@ -111,7 +120,6 @@ def _compute_people_balances(
 
     fair_direct_share = total_direct / count
     fair_gross_share = _q2(total_gross / count)
-    fair_net_share = _q2(total_net / count)
 
     balances = []
     debtors = []
@@ -120,12 +128,13 @@ def _compute_people_balances(
     for person in people:
         paid = _q2(direct_by_person[person.id])
         balance = _q2(paid - fair_direct_share)
+        person_refund = _q2(refund_by_person.get(person.id, Decimal("0.00")))
         balances.append(
             {
                 "person": person,
                 "direct_paid": paid,
                 "gross_share": fair_gross_share,
-                "net_share": fair_net_share,
+                "net_share": _q2(fair_gross_share - person_refund),
                 "balance": balance,
             }
         )
@@ -239,18 +248,17 @@ def _compute_cost_breakdown(
     return breakdown
 
 
-def _compute_category_person_shares(total_refund: Decimal, people: list[Person]) -> list[dict]:
-    """Split a category's 10-year and annual IRPEF refund equally across configured people."""
-    if not people:
-        return []
-    count = Decimal(len(people))
-    share_total = _q2(total_refund / count)
-    share_annual = _q2(share_total / Decimal(DEDUCTION_YEARS))
+def _compute_category_person_shares(
+    refund_by_person: dict[int, Decimal], people: list[Person]
+) -> list[dict]:
+    """Return each person's 10-year and annual IRPEF refund for a category."""
     return [
         {
             "name": p.name,
-            "total_refund": share_total,
-            "annual_refund": share_annual,
+            "total_refund": _q2(refund_by_person.get(p.id, Decimal("0.00"))),
+            "annual_refund": _q2(
+                refund_by_person.get(p.id, Decimal("0.00")) / Decimal(DEDUCTION_YEARS)
+            ),
         }
         for p in people
     ]
@@ -259,18 +267,22 @@ def _compute_category_person_shares(total_refund: Decimal, people: list[Person])
 def calculate_expenses_summary() -> dict:
     """Compute totals, unpaid invoices, category caps, 10-year refunds, and balances."""
     all_expenses = list(
-        Expense.objects.select_related("paid_by", "supplier", "payment_account").all()
+        Expense.objects.select_related(
+            "paid_by", "deducted_by", "supplier", "payment_account"
+        ).all()
     )
     paid_expenses = [e for e in all_expenses if e.payment_date is not None]
     unpaid_expenses = [e for e in all_expenses if e.payment_date is None]
     people = list(Person.objects.all())
     rates_map = {(r.year, r.category): r.rate for r in DeductionRate.objects.all()}
 
-    ristr_gross, ristr_eligible, ristr_refund, ristr_map = _compute_category_deductions(
-        paid_expenses, Expense.Category.RISTRUTTURAZIONE, rates_map
+    ristr_gross, ristr_eligible, ristr_refund, ristr_map, ristr_person_map = (
+        _compute_category_deductions(
+            paid_expenses, Expense.Category.RISTRUTTURAZIONE, rates_map, people
+        )
     )
-    mobili_gross, mobili_eligible, mobili_refund, mobili_map = _compute_category_deductions(
-        paid_expenses, Expense.Category.MOBILI, rates_map
+    mobili_gross, mobili_eligible, mobili_refund, mobili_map, mobili_person_map = (
+        _compute_category_deductions(paid_expenses, Expense.Category.MOBILI, rates_map, people)
     )
 
     total_invoiced = _q2(sum((e.amount for e in all_expenses), Decimal("0.00")))
@@ -281,9 +293,14 @@ def calculate_expenses_summary() -> dict:
     joint_total = _q2(
         sum((e.amount for e in paid_expenses if e.paid_by_id is None), Decimal("0.00"))
     )
+    total_refund_by_person = {
+        p.id: ristr_person_map.get(p.id, Decimal("0.00"))
+        + mobili_person_map.get(p.id, Decimal("0.00"))
+        for p in people
+    }
 
     people_balances, settlements = _compute_people_balances(
-        paid_expenses, people, total_gross, total_net
+        paid_expenses, people, total_gross, total_refund_by_person
     )
     yearly_schedule, max_annual_refund = _build_yearly_schedule(
         ristr_map, mobili_map, paid_expenses
@@ -308,13 +325,13 @@ def calculate_expenses_summary() -> dict:
         "ristrutturazione_refund": ristr_refund,
         "ristrutturazione_net": _q2(ristr_gross - ristr_refund),
         "ristrutturazione_cap": CATEGORY_CAPS[Expense.Category.RISTRUTTURAZIONE],
-        "ristrutturazione_person_shares": _compute_category_person_shares(ristr_refund, people),
+        "ristrutturazione_person_shares": _compute_category_person_shares(ristr_person_map, people),
         "mobili_gross": mobili_gross,
         "mobili_eligible": mobili_eligible,
         "mobili_refund": mobili_refund,
         "mobili_net": _q2(mobili_gross - mobili_refund),
         "mobili_cap": CATEGORY_CAPS[Expense.Category.MOBILI],
-        "mobili_person_shares": _compute_category_person_shares(mobili_refund, people),
+        "mobili_person_shares": _compute_category_person_shares(mobili_person_map, people),
         "people_balances": people_balances,
         "settlements": settlements,
         "yearly_schedule": yearly_schedule,

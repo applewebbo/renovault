@@ -53,6 +53,10 @@ def test_settings_page_account_and_supplier_crud(client):
     sup = Supplier.objects.get(name="Edilizia Rossi Srl")
     assert sup.vat_number == "12345678901"
     assert "Edilizia Rossi Srl" in str(sup)
+    sup_html = res_sup.content.decode()
+    assert "50/50" not in sup_html
+    assert "Conto condiviso" in sup_html
+    assert "ph-users" in sup_html
 
     # Delete supplier with no expenses
     res_del_sup = client.post(
@@ -83,6 +87,7 @@ def test_person_delete_with_transfer_or_cascade(client):
         date=date(2026, 5, 1),
         payment_date=date(2026, 5, 2),
         paid_by=marco,
+        deducted_by=marco,
     )
     exp2 = Expense.objects.create(
         title="Porte",
@@ -90,6 +95,14 @@ def test_person_delete_with_transfer_or_cascade(client):
         date=date(2026, 5, 10),
         payment_date=date(2026, 5, 12),
         paid_by=luca,
+    )
+    exp3 = Expense.objects.create(
+        title="Sanitari",
+        amount=Decimal("600.00"),
+        date=date(2026, 5, 11),
+        payment_date=date(2026, 5, 12),
+        paid_by=None,
+        deducted_by=luca,
     )
 
     # Transfer Marco's expenses to Giulia, then delete Marco
@@ -102,6 +115,7 @@ def test_person_delete_with_transfer_or_cascade(client):
     assert not Person.objects.filter(pk=marco.pk).exists()
     exp1.refresh_from_db()
     assert exp1.paid_by == giulia
+    assert exp1.deducted_by == giulia
 
     # Delete Luca and cascade-delete his expenses
     res_cascade = client.post(
@@ -112,6 +126,8 @@ def test_person_delete_with_transfer_or_cascade(client):
     assert res_cascade.status_code == 200
     assert not Person.objects.filter(pk=luca.pk).exists()
     assert not Expense.objects.filter(pk=exp2.pk).exists()
+    exp3.refresh_from_db()
+    assert exp3.deducted_by is None
 
 
 @pytest.mark.django_db

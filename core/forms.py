@@ -172,6 +172,7 @@ class ExpenseForm(forms.ModelForm):
             "category",
             "payment_date",
             "paid_by",
+            "deducted_by",
             "payment_account",
             "notes",
         ]
@@ -225,6 +226,11 @@ class ExpenseForm(forms.ModelForm):
                     "class": "select select-bordered w-full",
                 }
             ),
+            "deducted_by": forms.Select(
+                attrs={
+                    "class": "select select-bordered w-full",
+                }
+            ),
             "payment_account": forms.Select(
                 attrs={
                     "class": "select select-bordered w-full",
@@ -246,6 +252,9 @@ class ExpenseForm(forms.ModelForm):
         self.fields["paid_by"].label = "Pagato da"
         self.fields["paid_by"].empty_label = "Condivisa"
         self.fields["paid_by"].queryset = Person.objects.all()
+        self.fields["deducted_by"].label = "Detratta da"
+        self.fields["deducted_by"].empty_label = "Condivisa"
+        self.fields["deducted_by"].queryset = Person.objects.all()
         self.fields["payment_account"].empty_label = "— Nessun conto specifico —"
         self.fields["payment_account"].queryset = Account.objects.all()
 
@@ -292,7 +301,7 @@ class GoogleSyncForm(forms.Form):
         widget=forms.CheckboxInput(attrs={"class": "checkbox checkbox-primary checkbox-sm"}),
     )
     credentials_file = forms.FileField(
-        label="File JSON credenziali Google (Service Account o OAuth)",
+        label="Credenziali JSON Google",
         required=False,
         widget=forms.ClearableFileInput(
             attrs={

@@ -44,7 +44,7 @@ def _workspace_context(
     error_message: str = "",
 ) -> dict:
     expenses = list(
-        Expense.objects.select_related("paid_by", "supplier", "payment_account")
+        Expense.objects.select_related("paid_by", "deducted_by", "supplier", "payment_account")
         .prefetch_related("documents")
         .all()
     )
@@ -144,14 +144,25 @@ def expense_mark_paid(request: HttpRequest, pk: int) -> HttpResponse:
         date.fromisoformat(payment_date_raw) if payment_date_raw else timezone.localdate()
     )
     paid_by_id = request.POST.get("paid_by") or None
+    deducted_by_id = request.POST.get("deducted_by") or None
     account_id = request.POST.get("payment_account") or None
 
     with transaction.atomic():
         expense.payment_date = payment_date
         expense.paid_by_id = int(paid_by_id) if paid_by_id else None
+        if "deducted_by" in request.POST:
+            expense.deducted_by_id = int(deducted_by_id) if deducted_by_id else None
         expense.payment_account_id = int(account_id) if account_id else None
         expense.deduction_rate = get_deduction_rate(expense.category, payment_date)
-        expense.save(update_fields=["payment_date", "paid_by", "payment_account", "deduction_rate"])
+        expense.save(
+            update_fields=[
+                "payment_date",
+                "paid_by",
+                "deducted_by",
+                "payment_account",
+                "deduction_rate",
+            ]
+        )
         Document.objects.create(
             title=f"Bonifico — {expense.title}",
             category=Document.Category.BONIFICO,
@@ -268,8 +279,10 @@ def person_delete(request: HttpRequest, pk: int) -> HttpResponse:
                 )
             target = get_object_or_404(Person, pk=int(target_id))
             Expense.objects.filter(paid_by=person).update(paid_by=target)
+            Expense.objects.filter(deducted_by=person).update(deducted_by=target)
         else:
             Expense.objects.filter(paid_by=person).delete()
+            Expense.objects.filter(deducted_by=person).update(deducted_by=None)
         person.delete()
 
     return _render_settings(request)

@@ -67,10 +67,13 @@ def test_build_sheets_payload_contains_all_tabs():
         TAB_DOCUMENTS,
         TAB_CONFIG,
     }
+    assert "Detratta da" in payload[TAB_EXPENSES][0]
     assert any("Demolizione" in row for row in payload[TAB_EXPENSES])
     assert any("Saldo lavori" in row for row in payload[TAB_DEADLINES])
     assert any("CILA" in row for row in payload[TAB_DOCUMENTS])
     assert any("Giulia" in row for row in payload[TAB_CONFIG])
+    assert any("Condiviso" in row for row in payload[TAB_CONFIG])
+    assert not any("50/50" in row for row in payload[TAB_CONFIG])
     assert any("COSTI PER FORNITORE" in str(row[0]) for row in payload[TAB_SUMMARY])
     assert any("Edilizia Rossi" in str(row[0]) for row in payload[TAB_SUMMARY])
     assert not any("PROIEZIONE RIMBORSI 10 ANNI" in str(row[0]) for row in payload[TAB_SUMMARY])
@@ -245,7 +248,7 @@ def test_import_from_google_sheets_populates_empty_database(client, settings, tm
     cfg.save()
 
     # Build a populated FakeSpreadsheet, then wipe local DB to simulate a fresh install
-    Person.objects.create(name="Marco")
+    marco = Person.objects.create(name="Marco")
     Person.objects.create(name="Giulia")
     Account.objects.create(name="Conto Comune", is_joint=True)
     sup = Supplier.objects.create(name="Edilizia Rossi", vat_number="12345678901", iban="IT001")
@@ -256,6 +259,7 @@ def test_import_from_google_sheets_populates_empty_database(client, settings, tm
         amount=Decimal("4500.00"),
         date=date(2026, 5, 10),
         payment_date=date(2026, 5, 15),
+        deducted_by=marco,
         category=Expense.Category.RISTRUTTURAZIONE,
     )
     Deadline.objects.create(
@@ -268,6 +272,11 @@ def test_import_from_google_sheets_populates_empty_database(client, settings, tm
     fake_client = FakeGspreadClient(fake_sheet)
     ok, _ = sync_to_google_sheets(force=True, client_factory=lambda _p: fake_client)
     assert ok is True
+
+    res_settings = client.get(reverse("settings_page"))
+    settings_html = res_settings.content.decode()
+    assert "ph-check-circle text-success" in settings_html
+    assert ">Sincronizzato con successo<" not in settings_html
 
     # Wipe local data (simulating a brand-new Mac install)
     Expense.objects.all().delete()
@@ -286,7 +295,27 @@ def test_import_from_google_sheets_populates_empty_database(client, settings, tm
     exp = Expense.objects.get(title="Rifacimento bagno")
     assert exp.amount == Decimal("4500.00")
     assert exp.payment_date == date(2026, 5, 15)
+    assert exp.deducted_by.name == "Marco"
     assert Deadline.objects.filter(title="Saldo bagno").exists()
+
+    # Legacy 10-column expense row import fallback
+    fake_sheet._sheets[TAB_EXPENSES].updated_values.append(
+        [
+            "20/05/2026",
+            "FT-OLD",
+            "Edilizia Rossi",
+            "Spesa legacy",
+            "Ristrutturazione",
+            "50",
+            "Pagata",
+            "20/05/2026",
+            "Condivisa",
+            "300.00",
+        ]
+    )
+    ok_legacy, _ = import_from_google_sheets(client_factory=lambda _p: fake_client)
+    assert ok_legacy is True
+    assert Expense.objects.get(title="Spesa legacy").deducted_by is None
 
     # Endpoint test
     res_btn = client.post(reverse("google_import_now"), HTTP_HX_REQUEST="true")

@@ -233,6 +233,9 @@
                   {% else %}
                     <span class="badge badge-warning badge-outline badge-sm whitespace-nowrap">Da pagare</span>
                   {% endif %}
+                  {% if expense.deducted_by %}
+                    <div class="text-xs text-primary/80">Detr.: {{ expense.deducted_by.name }}</div>
+                  {% endif %}
                 </td>
                 <td class="text-right font-semibold tabular-nums whitespace-nowrap">{{ expense.amount|floatformat:2 }} €</td>
                 <td class="text-right">
@@ -243,7 +246,7 @@
                         class="btn btn-xs btn-square btn-soft btn-secondary"
                         title="Paga"
                         aria-label="Paga"
-                        @click="openPayModal('{% url 'expense_mark_paid' expense.pk %}', '{{ expense.title|escapejs }}', '{{ expense.amount|floatformat:2 }}')"
+                        @click="openPayModal('{% url 'expense_mark_paid' expense.pk %}', '{{ expense.title|escapejs }}', '{{ expense.amount|floatformat:2 }}', '{{ expense.deducted_by_id|default:'' }}')"
                       >
                         <i class="ph-bold ph-credit-card text-base" aria-hidden="true"></i>
                       </button>
@@ -318,6 +321,15 @@
             <div class="space-y-1">
               <label class="text-xs uppercase tracking-wider text-base-content/70">Pagato da</label>
               <select name="paid_by" class="select select-bordered w-full">
+                <option value="">Condivisa</option>
+                {% for p in people %}
+                  <option value="{{ p.pk }}">{{ p.name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="space-y-1">
+              <label class="text-xs uppercase tracking-wider text-base-content/70">Detratta da</label>
+              <select name="deducted_by" x-model="payDeductedBy" class="select select-bordered w-full">
                 <option value="">Condivisa</option>
                 {% for p in people %}
                   <option value="{{ p.pk }}">{{ p.name }}</option>
