@@ -15,4 +15,16 @@
 
   {% include "core/partials/documents-workspace-partial.html" %}
 </div>
+
+<script>
+document.addEventListener('alpine:init', () => {
+  Alpine.data('documentFilter', () => ({
+    category: 'all',
+    payingDocId: null,
+    matches(rowCategory) {
+      return this.category === 'all' || this.category === rowCategory;
+    }
+  }));
+});
+</script>
 {% endblock %}

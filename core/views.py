@@ -43,7 +43,11 @@ def _workspace_context(
     expense_form: ExpenseForm | None = None,
     error_message: str = "",
 ) -> dict:
-    expenses = list(Expense.objects.select_related("paid_by", "supplier", "payment_account").all())
+    expenses = list(
+        Expense.objects.select_related("paid_by", "supplier", "payment_account")
+        .prefetch_related("documents")
+        .all()
+    )
     rates_map = {(r.year, r.category): r.rate for r in DeductionRate.objects.all()}
     for exp in expenses:
         ref_date = exp.payment_date or exp.date
@@ -95,10 +99,30 @@ def expenses_view(request: HttpRequest) -> HttpResponse:
 
 @require_POST
 def expense_create(request: HttpRequest) -> HttpResponse:
-    """Create a renovation or furniture expense."""
-    form = ExpenseForm(request.POST)
+    """Create a renovation or furniture expense with mandatory invoice and optional receipt."""
+    form = ExpenseForm(request.POST, request.FILES)
     if form.is_valid():
-        form.save()
+        with transaction.atomic():
+            expense = form.save()
+            Document.objects.create(
+                title=f"Fattura — {expense.title}",
+                category=Document.Category.FATTURA,
+                document_date=expense.date,
+                amount=expense.amount,
+                file=form.cleaned_data["invoice_file"],
+                linked_expense=expense,
+                notes=expense.notes,
+            )
+            if expense.is_paid and form.cleaned_data.get("receipt_file"):
+                Document.objects.create(
+                    title=f"Bonifico — {expense.title}",
+                    category=Document.Category.BONIFICO,
+                    document_date=expense.payment_date,
+                    amount=expense.amount,
+                    file=form.cleaned_data["receipt_file"],
+                    linked_expense=expense,
+                    notes=expense.notes,
+                )
         sync_if_enabled()
         return _render_workspace(request)
     return _render_workspace(request, expense_form=form)
@@ -106,8 +130,15 @@ def expense_create(request: HttpRequest) -> HttpResponse:
 
 @require_POST
 def expense_mark_paid(request: HttpRequest, pk: int) -> HttpResponse:
-    """Record payment date, payer, and account for an unpaid invoice."""
+    """Record payment date, payer, account, and mandatory transfer receipt for an unpaid invoice."""
     expense = get_object_or_404(Expense, pk=pk)
+    receipt_file = request.FILES.get("receipt_file")
+    if receipt_file is None:
+        return _render_workspace(
+            request,
+            error_message="Carica la ricevuta del bonifico parlante per segnare la fattura come pagata.",
+        )
+
     payment_date_raw = request.POST.get("payment_date")
     payment_date = (
         date.fromisoformat(payment_date_raw) if payment_date_raw else timezone.localdate()
@@ -115,11 +146,21 @@ def expense_mark_paid(request: HttpRequest, pk: int) -> HttpResponse:
     paid_by_id = request.POST.get("paid_by") or None
     account_id = request.POST.get("payment_account") or None
 
-    expense.payment_date = payment_date
-    expense.paid_by_id = int(paid_by_id) if paid_by_id else None
-    expense.payment_account_id = int(account_id) if account_id else None
-    expense.deduction_rate = get_deduction_rate(expense.category, payment_date)
-    expense.save(update_fields=["payment_date", "paid_by", "payment_account", "deduction_rate"])
+    with transaction.atomic():
+        expense.payment_date = payment_date
+        expense.paid_by_id = int(paid_by_id) if paid_by_id else None
+        expense.payment_account_id = int(account_id) if account_id else None
+        expense.deduction_rate = get_deduction_rate(expense.category, payment_date)
+        expense.save(update_fields=["payment_date", "paid_by", "payment_account", "deduction_rate"])
+        Document.objects.create(
+            title=f"Bonifico — {expense.title}",
+            category=Document.Category.BONIFICO,
+            document_date=payment_date,
+            amount=expense.amount,
+            file=receipt_file,
+            linked_expense=expense,
+            notes=expense.notes,
+        )
     sync_if_enabled()
     return _render_workspace(request)
 
@@ -390,10 +431,13 @@ def deadline_delete(request: HttpRequest, pk: int) -> HttpResponse:
 
 
 def _documents_context(*, document_form: DocumentForm | None = None) -> dict:
-    documents = Document.objects.all()
+    documents = Document.objects.select_related("linked_expense").all()
     return {
         "documents": documents,
         "documents_count": documents.count(),
+        "people": Person.objects.all(),
+        "accounts": Account.objects.all(),
+        "today": timezone.localdate().isoformat(),
         "document_form": document_form or DocumentForm(),
     }
 
@@ -429,4 +473,34 @@ def document_delete(request: HttpRequest, pk: int) -> HttpResponse:
     doc.file.delete(save=False)
     doc.delete()
     sync_if_enabled()
+    return _render_documents(request)
+
+
+@require_POST
+def document_pay(request: HttpRequest, pk: int) -> HttpResponse:
+    """Create a paid Expense from an invoice Document and link them."""
+    doc = get_object_or_404(Document, pk=pk)
+    if doc.amount is not None and doc.linked_expense is None:
+        payment_date_raw = request.POST.get("payment_date")
+        payment_date = (
+            date.fromisoformat(payment_date_raw) if payment_date_raw else timezone.localdate()
+        )
+        paid_by_id = request.POST.get("paid_by") or None
+        account_id = request.POST.get("payment_account") or None
+        category = request.POST.get("category") or Expense.Category.RISTRUTTURAZIONE
+
+        expense = Expense.objects.create(
+            title=doc.title,
+            amount=doc.amount,
+            date=doc.document_date,
+            payment_date=payment_date,
+            category=category,
+            paid_by_id=int(paid_by_id) if paid_by_id else None,
+            payment_account_id=int(account_id) if account_id else None,
+            deduction_rate=get_deduction_rate(category, payment_date),
+            notes=doc.notes,
+        )
+        doc.linked_expense = expense
+        doc.save(update_fields=["linked_expense"])
+        sync_if_enabled()
     return _render_documents(request)

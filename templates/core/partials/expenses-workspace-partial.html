@@ -49,6 +49,20 @@
           <dd class="font-bold tabular-nums">{{ summary.ristrutturazione_net|floatformat:2 }} €</dd>
         </div>
       </dl>
+      {% if summary.ristrutturazione_person_shares %}
+        <div class="border-t border-base-300/70 pt-3 space-y-1.5">
+          <div class="text-xs uppercase tracking-wider text-base-content/60">Detrazione per persona</div>
+          {% for ps in summary.ristrutturazione_person_shares %}
+            <div class="flex justify-between text-xs tabular-nums">
+              <span class="text-base-content/70">{{ ps.name }}</span>
+              <span>
+                <strong class="text-primary">{{ ps.total_refund|floatformat:2 }} €</strong>
+                <span class="text-base-content/60">({{ ps.annual_refund|floatformat:2 }} €/anno)</span>
+              </span>
+            </div>
+          {% endfor %}
+        </div>
+      {% endif %}
     </div>
 
     <div class="border border-base-300 bg-base-100 p-8 space-y-4">
@@ -74,6 +88,20 @@
           <dd class="font-bold tabular-nums">{{ summary.mobili_net|floatformat:2 }} €</dd>
         </div>
       </dl>
+      {% if summary.mobili_person_shares %}
+        <div class="border-t border-base-300/70 pt-3 space-y-1.5">
+          <div class="text-xs uppercase tracking-wider text-base-content/60">Detrazione per persona</div>
+          {% for ps in summary.mobili_person_shares %}
+            <div class="flex justify-between text-xs tabular-nums">
+              <span class="text-base-content/70">{{ ps.name }}</span>
+              <span>
+                <strong class="text-secondary">{{ ps.total_refund|floatformat:2 }} €</strong>
+                <span class="text-base-content/60">({{ ps.annual_refund|floatformat:2 }} €/anno)</span>
+              </span>
+            </div>
+          {% endfor %}
+        </div>
+      {% endif %}
     </div>
   </section>
 
@@ -86,18 +114,25 @@
     </div>
 
     {% if summary.people_balances %}
-      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div class="grid grid-cols-1 gap-8 md:grid-cols-2">
         {% for item in summary.people_balances %}
-          <div class="flex items-center justify-between border border-base-300/80 bg-base-200/40 px-5 py-4">
-            <div>
-              <div class="font-medium">{{ item.person.name }}</div>
-              <div class="text-xs text-base-content/70 tabular-nums">
-                Pagato diretto: {{ item.direct_paid|floatformat:2 }} € · Quota netta: {{ item.net_share|floatformat:2 }} €
-              </div>
+          <div class="border border-base-300/80 bg-base-200/40 p-6 space-y-3">
+            <div class="flex items-baseline justify-between gap-4 border-b border-base-300/70 pb-3">
+              <div class="font-display text-lg font-medium">{{ item.person.name }}</div>
+              <span class="text-lg font-bold tabular-nums whitespace-nowrap shrink-0 {% if item.balance >= 0 %}text-success{% else %}text-error{% endif %}">
+                {% if item.balance >= 0 %}+{% endif %}{{ item.balance|floatformat:2 }} €
+              </span>
             </div>
-            <span class="text-sm font-semibold tabular-nums {% if item.balance >= 0 %}text-success{% else %}text-error{% endif %}">
-              {% if item.balance >= 0 %}+{% endif %}{{ item.balance|floatformat:2 }} €
-            </span>
+            <dl class="space-y-1.5 text-sm">
+              <div class="flex justify-between gap-4">
+                <dt class="text-base-content/70">Pagato diretto</dt>
+                <dd class="font-medium tabular-nums whitespace-nowrap">{{ item.direct_paid|floatformat:2 }} €</dd>
+              </div>
+              <div class="flex justify-between gap-4">
+                <dt class="text-base-content/70">Quota netta</dt>
+                <dd class="font-medium tabular-nums whitespace-nowrap">{{ item.net_share|floatformat:2 }} €</dd>
+              </div>
+            </dl>
           </div>
         {% endfor %}
       </div>
@@ -126,7 +161,13 @@
       <h2 class="font-display text-2xl font-medium tracking-tight">Nuova spesa / fattura</h2>
     </div>
 
-    <form hx-post="{% url 'expense_create' %}" hx-target="#expenses-workspace" hx-swap="outerHTML">
+    <form
+      hx-post="{% url 'expense_create' %}"
+      hx-target="#expenses-workspace"
+      hx-swap="outerHTML"
+      hx-encoding="multipart/form-data"
+      enctype="multipart/form-data"
+    >
       {{ expense_form }}
     </form>
   </section>
@@ -172,6 +213,15 @@
                   {% if expense.notes %}
                     <div class="text-xs text-base-content/60">{{ expense.notes }}</div>
                   {% endif %}
+                  {% if expense.documents.all %}
+                    <div class="mt-1 flex flex-wrap gap-1.5">
+                      {% for doc in expense.documents.all %}
+                        <a href="{{ doc.file.url }}" target="_blank" class="badge badge-outline badge-xs no-underline hover:badge-primary">
+                          {{ doc.get_category_display }}
+                        </a>
+                      {% endfor %}
+                    </div>
+                  {% endif %}
                 </td>
                 <td>
                   {% if expense.category == 'ristrutturazione' %}
@@ -200,11 +250,13 @@
                         hx-post="{% url 'expense_mark_paid' expense.pk %}"
                         hx-target="#expenses-workspace"
                         hx-swap="outerHTML"
-                        class="space-y-2 border border-base-300 bg-base-200/50 p-3 min-w-52"
+                        hx-encoding="multipart/form-data"
+                        enctype="multipart/form-data"
+                        class="space-y-2 border border-base-300 bg-base-200/50 p-3 min-w-56"
                       >
                         <input type="date" name="payment_date" value="{{ today }}" class="input input-bordered input-xs w-full tabular-nums" required />
                         <select name="paid_by" class="select select-bordered select-xs w-full">
-                          <option value="">Conto comune (50/50)</option>
+                          <option value="">Condivisa</option>
                           {% for p in people %}
                             <option value="{{ p.pk }}">{{ p.name }}</option>
                           {% endfor %}
@@ -215,6 +267,10 @@
                             <option value="{{ acc.pk }}">{{ acc.name }}</option>
                           {% endfor %}
                         </select>
+                        <div class="space-y-1">
+                          <label class="text-[11px] uppercase tracking-wider text-base-content/70">Ricevuta bonifico *</label>
+                          <input type="file" name="receipt_file" class="file-input file-input-bordered file-input-xs w-full" required />
+                        </div>
                         <button type="submit" class="btn btn-primary btn-xs w-full">Conferma pagamento</button>
                       </form>
                     </div>
@@ -244,65 +300,161 @@
     {% endif %}
   </section>
 
-  <section x-data="refundChart()" class="border border-base-300 bg-base-100 p-8 space-y-6">
-    <div class="flex flex-col gap-3 border-b border-base-300 pb-4 sm:flex-row sm:items-baseline sm:justify-between">
+  <section x-data="supplierPieChart()" class="border border-base-300 bg-base-100 p-8 space-y-6">
+    <div class="flex flex-col gap-3 border-b border-base-300 pb-4 sm:flex-row sm:items-center sm:justify-between">
       <div>
-        <h2 class="font-display text-2xl font-medium tracking-tight">Rimborsi fiscali nei prossimi 10 anni</h2>
-        <p class="text-sm text-base-content/70">Quote annuali di recupero IRPEF calcolate sulle fatture pagate.</p>
+        <h2 class="font-display text-2xl font-medium tracking-tight" x-text="mode === 'supplier' ? 'Costi per fornitore' : 'Costi per chi ha pagato'">Costi per fornitore</h2>
+        <p class="text-sm text-base-content/70">
+          Ripartizione del totale fatturato (<span class="tabular-nums font-medium">{{ summary.total_invoiced|floatformat:2 }} €</span>)
+          <span x-text="mode === 'supplier' ? 'per fornitore.' : 'per soggetto pagante.'">per fornitore.</span>
+        </p>
       </div>
-      <div class="flex items-center gap-4 text-xs">
-        <span class="inline-flex items-center gap-2">
-          <span class="inline-block size-3 bg-primary"></span>
-          Ristrutturazione
-        </span>
-        <span class="inline-flex items-center gap-2">
-          <span class="inline-block size-3 bg-secondary"></span>
-          Bonus Mobili
-        </span>
+      <div class="flex flex-wrap gap-2">
+        <button type="button" class="btn btn-sm" :class="mode === 'supplier' ? 'btn-primary' : 'btn-ghost'" @click="setMode('supplier')">Per fornitore</button>
+        <button type="button" class="btn btn-sm" :class="mode === 'payer' ? 'btn-primary' : 'btn-ghost'" @click="setMode('payer')">Per chi ha pagato</button>
       </div>
     </div>
 
-    <div class="min-h-6 text-sm">
-      <template x-if="activeYear">
-        <div class="flex flex-wrap items-center gap-x-6 gap-y-1 text-base-content/80 tabular-nums">
-          <span class="font-display font-bold" x-text="activeYear"></span>
-          <span>Ristrutturazione: <strong class="text-primary" x-text="activeRistr + ' €'"></strong></span>
-          <span>Mobili: <strong class="text-secondary" x-text="activeMobili + ' €'"></strong></span>
-          <span>Totale annuo: <strong x-text="activeTotal + ' €'"></strong></span>
+    {% if summary.supplier_breakdown %}
+      <div x-show="mode === 'supplier'" class="grid grid-cols-1 items-center gap-8 lg:grid-cols-12">
+        <div class="flex flex-col items-center justify-center lg:col-span-5">
+          <svg viewBox="0 0 42 42" class="size-56 sm:size-64" role="img" aria-label="Grafico a torta dei costi per fornitore">
+            <circle cx="21" cy="21" r="15.91549430918954" fill="transparent" class="stroke-base-200" stroke-width="31.8309886" />
+            {% for item in summary.supplier_breakdown %}
+              <circle
+                cx="21"
+                cy="21"
+                r="15.91549430918954"
+                fill="transparent"
+                stroke="{{ item.color }}"
+                stroke-width="31.8309886"
+                stroke-dasharray="{{ item.dash_array }}"
+                stroke-dashoffset="{{ item.dash_offset }}"
+                class="cursor-pointer transition-opacity duration-150"
+                :class="activeIndex !== null && activeIndex !== {{ forloop.counter0 }} ? 'opacity-35' : 'opacity-100'"
+                @mouseenter="selectSlice({{ forloop.counter0 }}, '{{ item.name|escapejs }}', '{{ item.amount|floatformat:2 }}', '{{ item.pct_display|floatformat:1 }}', '{{ item.count }}', '{{ item.color }}')"
+                @mouseleave="clearSlice()"
+              />
+            {% endfor %}
+          </svg>
         </div>
-      </template>
-      <template x-if="!activeYear">
-        <p class="text-base-content/60">Passa su una colonna per vedere il dettaglio esatto della rata annuale.</p>
-      </template>
-    </div>
 
-    <div class="grid grid-cols-10 items-end gap-2 sm:gap-4 h-56 pt-6 border-b border-base-300 pb-2">
-      {% for row in summary.yearly_schedule %}
-        <div
-          class="flex h-full flex-col items-center justify-end gap-2 group cursor-pointer"
-          @mouseenter="selectBar('{{ row.year }}', '{{ row.ristrutturazione_refund|floatformat:2 }}', '{{ row.mobili_refund|floatformat:2 }}', '{{ row.total_refund|floatformat:2 }}')"
-          @mouseleave="clearBar()"
-        >
-          <span class="text-[11px] font-medium tabular-nums text-base-content/70 hidden sm:inline">
-            {% if row.total_refund > 0 %}{{ row.total_refund|floatformat:0 }}€{% endif %}
-          </span>
-          <div class="flex w-full max-w-10 flex-1 flex-col justify-end bg-base-200/70">
-            {% if row.mobili_pct > 0 %}
-              <div
-                class="w-full bg-secondary transition-opacity duration-150 group-hover:opacity-85"
-                style="height: {{ row.mobili_pct|floatformat:1 }}%;"
-              ></div>
-            {% endif %}
-            {% if row.ristr_pct > 0 %}
-              <div
-                class="w-full bg-primary transition-opacity duration-150 group-hover:opacity-85"
-                style="height: {{ row.ristr_pct|floatformat:1 }}%;"
-              ></div>
-            {% endif %}
+        <div class="space-y-4 lg:col-span-7">
+          <div class="min-h-6 text-sm">
+            <template x-if="activeIndex !== null">
+              <div class="flex flex-wrap items-center gap-x-5 gap-y-1 text-base-content/80 tabular-nums">
+                <span class="inline-flex items-center gap-2 font-display font-bold">
+                  <span class="inline-block size-3" :style="`background-color: ${activeColor}`"></span>
+                  <span x-text="activeName"></span>
+                </span>
+                <span>Importo: <strong x-text="activeAmount + ' €'"></strong></span>
+                <span>Quota: <strong x-text="activePct + '%'"></strong></span>
+                <span class="text-base-content/60" x-text="activeCount + (activeCount === '1' ? ' fattura' : ' fatture')"></span>
+              </div>
+            </template>
+            <template x-if="activeIndex === null">
+              <p class="text-base-content/60">Passa su una fetta o su un fornitore per evidenziare il dettaglio.</p>
+            </template>
           </div>
-          <span class="text-xs tabular-nums text-base-content/70">{{ row.year }}</span>
+
+          <ul class="divide-y divide-base-300/70 border border-base-300">
+            {% for item in summary.supplier_breakdown %}
+              <li
+                class="flex items-center justify-between gap-4 px-4 py-3 text-sm cursor-pointer transition-colors duration-150"
+                :class="activeIndex === {{ forloop.counter0 }} ? 'bg-base-200/70' : 'hover:bg-base-200/40'"
+                @mouseenter="selectSlice({{ forloop.counter0 }}, '{{ item.name|escapejs }}', '{{ item.amount|floatformat:2 }}', '{{ item.pct_display|floatformat:1 }}', '{{ item.count }}', '{{ item.color }}')"
+                @mouseleave="clearSlice()"
+              >
+                <div class="flex items-center gap-3 min-w-0">
+                  <span class="inline-block size-3 shrink-0" style="background-color: {{ item.color }};"></span>
+                  <div class="min-w-0">
+                    <div class="font-medium truncate">{{ item.name }}</div>
+                    <div class="text-xs text-base-content/60 tabular-nums">
+                      {{ item.count }} {% if item.count == 1 %}fattura{% else %}fatture{% endif %}
+                    </div>
+                  </div>
+                </div>
+                <div class="text-right shrink-0 tabular-nums">
+                  <div class="font-semibold">{{ item.amount|floatformat:2 }} €</div>
+                  <div class="text-xs text-base-content/70">{{ item.pct_display|floatformat:1 }}%</div>
+                </div>
+              </li>
+            {% endfor %}
+          </ul>
         </div>
-      {% endfor %}
-    </div>
+      </div>
+
+      <div x-show="mode === 'payer'" x-cloak class="grid grid-cols-1 items-center gap-8 lg:grid-cols-12">
+        <div class="flex flex-col items-center justify-center lg:col-span-5">
+          <svg viewBox="0 0 42 42" class="size-56 sm:size-64" role="img" aria-label="Grafico a torta dei costi per chi ha pagato">
+            <circle cx="21" cy="21" r="15.91549430918954" fill="transparent" class="stroke-base-200" stroke-width="31.8309886" />
+            {% for item in summary.payer_breakdown %}
+              <circle
+                cx="21"
+                cy="21"
+                r="15.91549430918954"
+                fill="transparent"
+                stroke="{{ item.color }}"
+                stroke-width="31.8309886"
+                stroke-dasharray="{{ item.dash_array }}"
+                stroke-dashoffset="{{ item.dash_offset }}"
+                class="cursor-pointer transition-opacity duration-150"
+                :class="activeIndex !== null && activeIndex !== {{ forloop.counter0 }} ? 'opacity-35' : 'opacity-100'"
+                @mouseenter="selectSlice({{ forloop.counter0 }}, '{{ item.name|escapejs }}', '{{ item.amount|floatformat:2 }}', '{{ item.pct_display|floatformat:1 }}', '{{ item.count }}', '{{ item.color }}')"
+                @mouseleave="clearSlice()"
+              />
+            {% endfor %}
+          </svg>
+        </div>
+
+        <div class="space-y-4 lg:col-span-7">
+          <div class="min-h-6 text-sm">
+            <template x-if="activeIndex !== null">
+              <div class="flex flex-wrap items-center gap-x-5 gap-y-1 text-base-content/80 tabular-nums">
+                <span class="inline-flex items-center gap-2 font-display font-bold">
+                  <span class="inline-block size-3" :style="`background-color: ${activeColor}`"></span>
+                  <span x-text="activeName"></span>
+                </span>
+                <span>Importo: <strong x-text="activeAmount + ' €'"></strong></span>
+                <span>Quota: <strong x-text="activePct + '%'"></strong></span>
+                <span class="text-base-content/60" x-text="activeCount + (activeCount === '1' ? ' fattura' : ' fatture')"></span>
+              </div>
+            </template>
+            <template x-if="activeIndex === null">
+              <p class="text-base-content/60">Passa su una fetta o su un soggetto per evidenziare il dettaglio.</p>
+            </template>
+          </div>
+
+          <ul class="divide-y divide-base-300/70 border border-base-300">
+            {% for item in summary.payer_breakdown %}
+              <li
+                class="flex items-center justify-between gap-4 px-4 py-3 text-sm cursor-pointer transition-colors duration-150"
+                :class="activeIndex === {{ forloop.counter0 }} ? 'bg-base-200/70' : 'hover:bg-base-200/40'"
+                @mouseenter="selectSlice({{ forloop.counter0 }}, '{{ item.name|escapejs }}', '{{ item.amount|floatformat:2 }}', '{{ item.pct_display|floatformat:1 }}', '{{ item.count }}', '{{ item.color }}')"
+                @mouseleave="clearSlice()"
+              >
+                <div class="flex items-center gap-3 min-w-0">
+                  <span class="inline-block size-3 shrink-0" style="background-color: {{ item.color }};"></span>
+                  <div class="min-w-0">
+                    <div class="font-medium truncate">{{ item.name }}</div>
+                    <div class="text-xs text-base-content/60 tabular-nums">
+                      {{ item.count }} {% if item.count == 1 %}fattura{% else %}fatture{% endif %}
+                    </div>
+                  </div>
+                </div>
+                <div class="text-right shrink-0 tabular-nums">
+                  <div class="font-semibold">{{ item.amount|floatformat:2 }} €</div>
+                  <div class="text-xs text-base-content/70">{{ item.pct_display|floatformat:1 }}%</div>
+                </div>
+              </li>
+            {% endfor %}
+          </ul>
+        </div>
+      </div>
+    {% else %}
+      <p class="text-sm text-base-content/60">
+        Nessuna spesa registrata per calcolare la ripartizione.
+      </p>
+    {% endif %}
   </section>
 </div>

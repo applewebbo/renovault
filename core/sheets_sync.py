@@ -73,7 +73,7 @@ def build_sheets_payload() -> dict[str, list[list[Any]]]:
     suppliers = list(Supplier.objects.all())
     rates = list(DeductionRate.objects.all())
 
-    # 1. Riepilogo tab (rows 1..N; 10-year table starts at fixed row for chart!)
+    # 1. Riepilogo tab (rows 1..N; supplier breakdown table starts at fixed row for pie chart)
     summary_rows: list[list[Any]] = [
         ["RENOVAULT — RIEPILOGO RISTRUTTURAZIONE", "", "", ""],
         ["Aggiornato il", timezone.localtime().strftime("%d/%m/%Y %H:%M"), "", ""],
@@ -91,18 +91,22 @@ def build_sheets_payload() -> dict[str, list[list[Any]]]:
         ["Ristrutturazione (lordo)", float(summary["ristrutturazione_gross"]), "Cap 96.000 €", ""],
         ["Bonus Mobili (lordo)", float(summary["mobili_gross"]), "Cap 5.000 €", ""],
         ["", "", "", ""],
-        ["PROIEZIONE RIMBORSI 10 ANNI", "Ristrutturazione (€)", "Bonus Mobili (€)", "Totale (€)"],
+        ["COSTI PER FORNITORE", "Importo (€)", "Quota (%)", "N° Fatture"],
     ]
-    # 10-year rows start at row 13 (0-based index 12) -> rows 12..22 including header!
-    for item in summary["yearly_schedule"]:
-        summary_rows.append(
-            [
-                str(item["year"]),
-                float(item["ristrutturazione_refund"]),
-                float(item["mobili_refund"]),
-                float(item["total_refund"]),
-            ]
-        )
+    # Supplier rows start at row 13 (0-based index 12)
+    supplier_rows = summary["supplier_breakdown"]
+    if supplier_rows:
+        for item in supplier_rows:
+            summary_rows.append(
+                [
+                    item["name"],
+                    float(item["amount"]),
+                    round(item["percentage"] / 100.0, 4),
+                    item["count"],
+                ]
+            )
+    else:
+        summary_rows.append(["Nessuna spesa registrata", 0.0, 0.0, 0])
 
     summary_rows.append(["", "", "", ""])
     summary_rows.append(
@@ -300,80 +304,70 @@ def _build_formatting_requests(
 
     # Rich formatting on Riepilogo
     sum_id = sheet_ids[TAB_SUMMARY]
+    sum_rows = payload[TAB_SUMMARY]
+    supplier_start_row = 12
+    supplier_end_row = supplier_start_row
+    while supplier_end_row < len(sum_rows) and sum_rows[supplier_end_row][0] != "":
+        supplier_end_row += 1
+
     requests.extend(
         [
             _header_style_request(sum_id, 0, 4, _SLATE_BLUE),
             _header_style_request(sum_id, 3, 4, _SLATE_BLUE),
             _header_style_request(sum_id, 11, 4, _TERRACOTTA),
             _currency_format_request(sum_id, 4, 10, 1, 2),
-            _currency_format_request(sum_id, 12, 22, 1, 4),
+            _currency_format_request(sum_id, supplier_start_row, supplier_end_row, 1, 2),
+            {
+                "repeatCell": {
+                    "range": {
+                        "sheetId": sum_id,
+                        "startRowIndex": supplier_start_row,
+                        "endRowIndex": supplier_end_row,
+                        "startColumnIndex": 2,
+                        "endColumnIndex": 3,
+                    },
+                    "cell": {
+                        "userEnteredFormat": {
+                            "numberFormat": {"type": "PERCENT", "pattern": "0.0%"},
+                            "horizontalAlignment": "RIGHT",
+                        }
+                    },
+                    "fields": "userEnteredFormat(numberFormat,horizontalAlignment)",
+                }
+            },
             {
                 "addChart": {
                     "chart": {
                         "spec": {
-                            "title": "Rimborsi fiscali IRPEF nei prossimi 10 anni",
-                            "basicChart": {
-                                "chartType": "COLUMN",
-                                "stackedType": "STACKED",
-                                "legendPosition": "BOTTOM_LEGEND",
-                                "axis": [
-                                    {"position": "BOTTOM_AXIS", "title": "Anno"},
-                                    {"position": "LEFT_AXIS", "title": "Rimborso (€)"},
-                                ],
-                                "domains": [
-                                    {
-                                        "domain": {
-                                            "sourceRange": {
-                                                "sources": [
-                                                    {
-                                                        "sheetId": sum_id,
-                                                        "startRowIndex": 11,
-                                                        "endRowIndex": 22,
-                                                        "startColumnIndex": 0,
-                                                        "endColumnIndex": 1,
-                                                    }
-                                                ]
+                            "title": "Divisione costi per fornitore",
+                            "pieChart": {
+                                "legendPosition": "RIGHT_LEGEND",
+                                "domain": {
+                                    "sourceRange": {
+                                        "sources": [
+                                            {
+                                                "sheetId": sum_id,
+                                                "startRowIndex": 11,
+                                                "endRowIndex": supplier_end_row,
+                                                "startColumnIndex": 0,
+                                                "endColumnIndex": 1,
                                             }
-                                        }
+                                        ]
                                     }
-                                ],
-                                "series": [
-                                    {
-                                        "series": {
-                                            "sourceRange": {
-                                                "sources": [
-                                                    {
-                                                        "sheetId": sum_id,
-                                                        "startRowIndex": 11,
-                                                        "endRowIndex": 22,
-                                                        "startColumnIndex": 1,
-                                                        "endColumnIndex": 2,
-                                                    }
-                                                ]
+                                },
+                                "series": {
+                                    "sourceRange": {
+                                        "sources": [
+                                            {
+                                                "sheetId": sum_id,
+                                                "startRowIndex": 11,
+                                                "endRowIndex": supplier_end_row,
+                                                "startColumnIndex": 1,
+                                                "endColumnIndex": 2,
                                             }
-                                        },
-                                        "targetAxis": "LEFT_AXIS",
-                                        "color": _SLATE_BLUE,
-                                    },
-                                    {
-                                        "series": {
-                                            "sourceRange": {
-                                                "sources": [
-                                                    {
-                                                        "sheetId": sum_id,
-                                                        "startRowIndex": 11,
-                                                        "endRowIndex": 22,
-                                                        "startColumnIndex": 2,
-                                                        "endColumnIndex": 3,
-                                                    }
-                                                ]
-                                            }
-                                        },
-                                        "targetAxis": "LEFT_AXIS",
-                                        "color": _TERRACOTTA,
-                                    },
-                                ],
-                                "headerCount": 1,
+                                        ]
+                                    }
+                                },
                             },
                         },
                         "position": {

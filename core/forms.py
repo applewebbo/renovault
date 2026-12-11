@@ -132,6 +132,35 @@ class ExpenseForm(forms.ModelForm):
 
     template_name = "core/forms/expense_form.html"
 
+    is_paid = forms.BooleanField(
+        label='Fattura già pagata (deseleziona per registrarla come "Da pagare")',
+        required=False,
+        widget=forms.CheckboxInput(
+            attrs={
+                "class": "checkbox checkbox-primary checkbox-sm",
+                "x-model": "isPaid",
+            }
+        ),
+    )
+    invoice_file = forms.FileField(
+        label="Documento fattura",
+        required=True,
+        widget=forms.ClearableFileInput(
+            attrs={
+                "class": "file-input file-input-bordered w-full",
+            }
+        ),
+    )
+    receipt_file = forms.FileField(
+        label="Ricevuta bonifico parlante",
+        required=False,
+        widget=forms.ClearableFileInput(
+            attrs={
+                "class": "file-input file-input-bordered w-full",
+            }
+        ),
+    )
+
     class Meta:
         model = Expense
         fields = [
@@ -173,10 +202,11 @@ class ExpenseForm(forms.ModelForm):
                 }
             ),
             "date": forms.DateInput(
+                format="%Y-%m-%d",
                 attrs={
                     "type": "date",
                     "class": "input input-bordered w-full tabular-nums",
-                }
+                },
             ),
             "category": forms.Select(
                 attrs={
@@ -184,10 +214,11 @@ class ExpenseForm(forms.ModelForm):
                 }
             ),
             "payment_date": forms.DateInput(
+                format="%Y-%m-%d",
                 attrs={
                     "type": "date",
                     "class": "input input-bordered w-full tabular-nums",
-                }
+                },
             ),
             "paid_by": forms.Select(
                 attrs={
@@ -212,10 +243,24 @@ class ExpenseForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         self.fields["supplier"].empty_label = "— Nessun fornitore —"
         self.fields["supplier"].queryset = Supplier.objects.all()
-        self.fields["paid_by"].empty_label = "Conto comune (50/50)"
+        self.fields["paid_by"].label = "Pagato da"
+        self.fields["paid_by"].empty_label = "Condivisa"
         self.fields["paid_by"].queryset = Person.objects.all()
         self.fields["payment_account"].empty_label = "— Nessun conto specifico —"
         self.fields["payment_account"].queryset = Account.objects.all()
+
+    def clean(self) -> dict:
+        cleaned = super().clean()
+        if cleaned.get("is_paid"):
+            if not cleaned.get("payment_date"):
+                self.add_error("payment_date", "Inserisci la data di pagamento.")
+            if not cleaned.get("receipt_file"):
+                self.add_error("receipt_file", "Carica la ricevuta del bonifico parlante.")
+        else:
+            cleaned["payment_date"] = None
+            cleaned["paid_by"] = None
+            cleaned["payment_account"] = None
+        return cleaned
 
     def save(self, commit: bool = True) -> Expense:
         instance = super().save(commit=False)
@@ -274,10 +319,11 @@ class DeadlineForm(forms.ModelForm):
                 }
             ),
             "due_date": forms.DateInput(
+                format="%Y-%m-%d",
                 attrs={
                     "type": "date",
                     "class": "input input-bordered w-full tabular-nums",
-                }
+                },
             ),
             "category": forms.Select(
                 attrs={
@@ -302,8 +348,15 @@ class DeadlineForm(forms.ModelForm):
         }
 
 
+NON_EXPENSE_DOCUMENT_CATEGORIES = [
+    (value, label)
+    for value, label in Document.Category.choices
+    if value not in {Document.Category.FATTURA, Document.Category.BONIFICO}
+]
+
+
 class DocumentForm(forms.ModelForm):
-    """Form to upload and categorize a renovation document."""
+    """Form to upload and categorize non-expense renovation documents."""
 
     template_name = "core/forms/document_form.html"
 
@@ -314,19 +367,21 @@ class DocumentForm(forms.ModelForm):
             "title": forms.TextInput(
                 attrs={
                     "class": "input input-bordered w-full",
-                    "placeholder": "Es. Fattura 12/2026 Impresa Edile",
+                    "placeholder": "Es. Preventivo Impresa Edile / CILA",
                 }
             ),
             "category": forms.Select(
                 attrs={
                     "class": "select select-bordered w-full",
+                    "x-model": "category",
                 }
             ),
             "document_date": forms.DateInput(
+                format="%Y-%m-%d",
                 attrs={
                     "type": "date",
                     "class": "input input-bordered w-full tabular-nums",
-                }
+                },
             ),
             "file": forms.ClearableFileInput(
                 attrs={
@@ -337,7 +392,12 @@ class DocumentForm(forms.ModelForm):
                 attrs={
                     "class": "textarea textarea-bordered w-full",
                     "rows": 2,
-                    "placeholder": "Note facoltative (numero protocollo, riferimento bonifico, ecc.)",
+                    "placeholder": "Note facoltative (numero protocollo, riferimento, ecc.)",
                 }
             ),
         }
+
+    def __init__(self, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self.fields["category"].choices = NON_EXPENSE_DOCUMENT_CATEGORIES
+        self.initial.setdefault("category", Document.Category.PREVENTIVO)

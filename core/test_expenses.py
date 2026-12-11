@@ -2,9 +2,10 @@ from datetime import date
 from decimal import Decimal
 
 import pytest
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
 
-from core.models import Expense, Person
+from core.models import Document, Expense, Person, Supplier
 from core.services import calculate_expenses_summary
 
 
@@ -22,7 +23,8 @@ def test_person_creation_via_htmx(client):
 
 
 @pytest.mark.django_db
-def test_expense_creation_individual_and_joint_account(client):
+def test_expense_creation_individual_and_joint_account(client, settings, tmp_path):
+    settings.MEDIA_ROOT = tmp_path
     marco = Person.objects.create(name="Marco")
 
     res_direct = client.post(
@@ -31,10 +33,17 @@ def test_expense_creation_individual_and_joint_account(client):
             "title": "Demolizione tramezzi",
             "amount": "2000.00",
             "date": "2026-05-10",
+            "is_paid": "on",
             "payment_date": "2026-05-12",
             "category": Expense.Category.RISTRUTTURAZIONE,
             "paid_by": str(marco.pk),
             "deduction_rate": "50.00",
+            "invoice_file": SimpleUploadedFile(
+                "ft1.pdf", b"%PDF-1.4", content_type="application/pdf"
+            ),
+            "receipt_file": SimpleUploadedFile(
+                "bon1.pdf", b"%PDF-1.4", content_type="application/pdf"
+            ),
         },
         HTTP_HX_REQUEST="true",
     )
@@ -46,10 +55,17 @@ def test_expense_creation_individual_and_joint_account(client):
             "title": "Divano soggiorno",
             "amount": "1000.00",
             "date": "2026-06-15",
+            "is_paid": "on",
             "payment_date": "2026-06-16",
             "category": Expense.Category.MOBILI,
             "paid_by": "",
             "deduction_rate": "50.00",
+            "invoice_file": SimpleUploadedFile(
+                "ft2.pdf", b"%PDF-1.4", content_type="application/pdf"
+            ),
+            "receipt_file": SimpleUploadedFile(
+                "bon2.pdf", b"%PDF-1.4", content_type="application/pdf"
+            ),
         },
         HTTP_HX_REQUEST="true",
     )
@@ -60,6 +76,8 @@ def test_expense_creation_individual_and_joint_account(client):
     joint = Expense.objects.get(title="Divano soggiorno")
     assert direct.paid_by == marco
     assert joint.paid_by is None
+    assert direct.documents.count() == 2
+    assert joint.documents.count() == 2
 
 
 @pytest.mark.django_db
@@ -227,3 +245,188 @@ def test_invalid_forms_and_non_htmx_redirect(client):
     res_redirect = client.post(reverse("person_create"), data={"name": "Luca"})
     assert res_redirect.status_code == 302
     assert res_redirect["Location"] == reverse("settings_page")
+
+
+@pytest.mark.django_db
+def test_supplier_breakdown_and_expenses_pie_chart(client):
+    assert calculate_expenses_summary()["supplier_breakdown"] == []
+
+    sup_a = Supplier.objects.create(name="Edilizia Rossi")
+    sup_b = Supplier.objects.create(name="Arredo Casa")
+
+    Expense.objects.create(
+        title="Opere murarie",
+        supplier=sup_a,
+        amount=Decimal("3000.00"),
+        date=date(2026, 4, 1),
+        payment_date=date(2026, 4, 2),
+    )
+    Expense.objects.create(
+        title="Cartongesso",
+        supplier=sup_a,
+        amount=Decimal("1000.00"),
+        date=date(2026, 4, 10),
+    )
+    Expense.objects.create(
+        title="Tavolo",
+        supplier=sup_b,
+        amount=Decimal("1000.00"),
+        date=date(2026, 5, 1),
+        category=Expense.Category.MOBILI,
+    )
+    Expense.objects.create(
+        title="Materiale vario",
+        supplier=None,
+        amount=Decimal("500.00"),
+        date=date(2026, 5, 5),
+    )
+
+    summary = calculate_expenses_summary()
+    breakdown = summary["supplier_breakdown"]
+    assert len(breakdown) == 3
+    assert breakdown[0]["name"] == "Edilizia Rossi"
+    assert breakdown[0]["amount"] == Decimal("4000.00")
+    assert breakdown[0]["count"] == 2
+    assert breakdown[1]["name"] == "Arredo Casa"
+    assert breakdown[1]["amount"] == Decimal("1000.00")
+    assert breakdown[2]["name"] == "Senza fornitore"
+    assert breakdown[2]["amount"] == Decimal("500.00")
+    assert round(sum(item["percentage"] for item in breakdown), 2) == 100.0
+
+    response = client.get(reverse("expenses"))
+    assert response.status_code == 200
+    content = response.content.decode()
+    assert "Costi per fornitore" in content
+    assert "Per fornitore" in content
+    assert "Per chi ha pagato" in content
+    assert "Edilizia Rossi" in content
+    assert "Senza fornitore" in content
+    assert "Rimborsi fiscali nei prossimi 10 anni" not in content
+
+    # Payer breakdown includes paid person, Condivisa, and Da pagare
+    marco = Person.objects.create(name="Marco")
+    giulia = Person.objects.create(name="Giulia")
+    Expense.objects.create(
+        title="Idraulico",
+        supplier=sup_a,
+        amount=Decimal("2000.00"),
+        date=date(2026, 5, 10),
+        payment_date=date(2026, 5, 11),
+        paid_by=marco,
+    )
+    Expense.objects.create(
+        title="Mobili sala",
+        supplier=sup_b,
+        amount=Decimal("1000.00"),
+        date=date(2026, 5, 12),
+        payment_date=date(2026, 5, 13),
+        paid_by=None,
+        category=Expense.Category.MOBILI,
+    )
+    updated_summary = calculate_expenses_summary()
+    payer_names = [item["name"] for item in updated_summary["payer_breakdown"]]
+    assert "Marco" in payer_names
+    assert "Condivisa" in payer_names
+    assert "Da pagare" in payer_names
+    assert round(sum(item["percentage"] for item in updated_summary["payer_breakdown"]), 2) == 100.0
+
+    # Per-person deduction shares for Ristrutturazione & Mobili
+    assert len(updated_summary["ristrutturazione_person_shares"]) == 2
+    assert len(updated_summary["mobili_person_shares"]) == 2
+    assert updated_summary["ristrutturazione_person_shares"][0]["name"] == giulia.name
+    assert updated_summary["ristrutturazione_person_shares"][1]["name"] == marco.name
+
+    page_html = client.get(reverse("expenses")).content.decode()
+    assert "Detrazione per persona" in page_html
+    assert "€/anno" in page_html
+
+
+@pytest.mark.django_db
+def test_expense_creation_requires_documents_and_mark_paid_with_receipt(client, settings, tmp_path):
+    settings.MEDIA_ROOT = tmp_path
+    marco = Person.objects.create(name="Marco")
+
+    # 1. Missing invoice_file is rejected
+    res_no_inv = client.post(
+        reverse("expense_create"),
+        data={
+            "title": "Pittura",
+            "amount": "500.00",
+            "date": "2026-05-01",
+            "category": Expense.Category.RISTRUTTURAZIONE,
+        },
+        HTTP_HX_REQUEST="true",
+    )
+    assert res_no_inv.status_code == 200
+    assert Expense.objects.count() == 0
+
+    # 2. Paid expense without payment_date or receipt_file is rejected
+    res_no_receipt = client.post(
+        reverse("expense_create"),
+        data={
+            "title": "Pittura",
+            "amount": "500.00",
+            "date": "2026-05-01",
+            "is_paid": "on",
+            "category": Expense.Category.RISTRUTTURAZIONE,
+            "invoice_file": SimpleUploadedFile(
+                "inv.pdf", b"%PDF-1.4", content_type="application/pdf"
+            ),
+        },
+        HTTP_HX_REQUEST="true",
+    )
+    assert res_no_receipt.status_code == 200
+    assert Expense.objects.count() == 0
+
+    # 3. Unpaid expense with invoice_file succeeds and creates 1 FATTURA document
+    res_unpaid = client.post(
+        reverse("expense_create"),
+        data={
+            "title": "Pittura",
+            "amount": "500.00",
+            "date": "2026-05-01",
+            "category": Expense.Category.RISTRUTTURAZIONE,
+            "invoice_file": SimpleUploadedFile(
+                "inv.pdf", b"%PDF-1.4", content_type="application/pdf"
+            ),
+        },
+        HTTP_HX_REQUEST="true",
+    )
+    assert res_unpaid.status_code == 200
+    exp = Expense.objects.get(title="Pittura")
+    assert exp.is_paid is False
+    assert exp.documents.count() == 1
+    assert exp.documents.first().category == Document.Category.FATTURA
+
+    # 4. Marking paid without receipt_file fails
+    res_mark_missing = client.post(
+        reverse("expense_mark_paid", args=[exp.pk]),
+        data={"payment_date": "2026-05-10", "paid_by": str(marco.pk)},
+        HTTP_HX_REQUEST="true",
+    )
+    assert res_mark_missing.status_code == 200
+    exp.refresh_from_db()
+    assert exp.is_paid is False
+    assert "ricevuta" in res_mark_missing.content.decode().lower()
+
+    # 5. Marking paid with receipt_file succeeds and creates BONIFICO document
+    res_mark_ok = client.post(
+        reverse("expense_mark_paid", args=[exp.pk]),
+        data={
+            "payment_date": "2026-05-10",
+            "paid_by": str(marco.pk),
+            "receipt_file": SimpleUploadedFile(
+                "bon.pdf", b"%PDF-1.4", content_type="application/pdf"
+            ),
+        },
+        HTTP_HX_REQUEST="true",
+    )
+    assert res_mark_ok.status_code == 200
+    exp.refresh_from_db()
+    assert exp.is_paid is True
+    assert exp.paid_by == marco
+    assert exp.documents.count() == 2
+    assert set(exp.documents.values_list("category", flat=True)) == {
+        Document.Category.FATTURA,
+        Document.Category.BONIFICO,
+    }

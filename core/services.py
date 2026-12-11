@@ -1,4 +1,5 @@
 from collections import defaultdict
+from collections.abc import Callable
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 
@@ -12,6 +13,16 @@ CATEGORY_CAPS: dict[str, Decimal] = {
 }
 DEDUCTION_YEARS = 10
 TWO_PLACES = Decimal("0.01")
+SUPPLIER_CHART_PALETTE = [
+    "#2c4a6e",
+    "#b84a2d",
+    "#4f6d5a",
+    "#b88c2e",
+    "#6b5b7b",
+    "#3d7a80",
+    "#8c564b",
+    "#5c6b73",
+]
 
 
 def suggest_deduction_rate(
@@ -188,6 +199,63 @@ def _build_yearly_schedule(
     return schedule, max_annual
 
 
+def _compute_cost_breakdown(
+    expenses: list[Expense],
+    label_fn: Callable[[Expense], str],
+) -> list[dict]:
+    """Aggregate total invoiced costs by a grouping label for pie chart rendering."""
+    if not expenses:
+        return []
+
+    totals: dict[str, Decimal] = defaultdict(lambda: Decimal("0.00"))
+    counts: dict[str, int] = defaultdict(int)
+    for exp in expenses:
+        label = label_fn(exp)
+        totals[label] += exp.amount
+        counts[label] += 1
+
+    grand_total = sum(totals.values(), Decimal("0.00"))
+    ordered = sorted(totals.items(), key=lambda item: (-item[1], item[0]))
+
+    breakdown = []
+    cumulative_pct = 0.0
+    for idx, (name, raw_amount) in enumerate(ordered):
+        amount = _q2(raw_amount)
+        pct = float((raw_amount / grand_total) * Decimal("100"))
+        breakdown.append(
+            {
+                "name": name,
+                "amount": amount,
+                "count": counts[name],
+                "percentage": pct,
+                "pct_display": round(pct, 1),
+                "color": SUPPLIER_CHART_PALETTE[idx % len(SUPPLIER_CHART_PALETTE)],
+                "dash_array": f"{pct:.4f} {max(0.0, 100.0 - pct):.4f}",
+                "dash_offset": f"{25.0 - cumulative_pct:.4f}",
+            }
+        )
+        cumulative_pct += pct
+
+    return breakdown
+
+
+def _compute_category_person_shares(total_refund: Decimal, people: list[Person]) -> list[dict]:
+    """Split a category's 10-year and annual IRPEF refund equally across configured people."""
+    if not people:
+        return []
+    count = Decimal(len(people))
+    share_total = _q2(total_refund / count)
+    share_annual = _q2(share_total / Decimal(DEDUCTION_YEARS))
+    return [
+        {
+            "name": p.name,
+            "total_refund": share_total,
+            "annual_refund": share_annual,
+        }
+        for p in people
+    ]
+
+
 def calculate_expenses_summary() -> dict:
     """Compute totals, unpaid invoices, category caps, 10-year refunds, and balances."""
     all_expenses = list(
@@ -220,6 +288,11 @@ def calculate_expenses_summary() -> dict:
     yearly_schedule, max_annual_refund = _build_yearly_schedule(
         ristr_map, mobili_map, paid_expenses
     )
+    supplier_breakdown = _compute_cost_breakdown(
+        all_expenses,
+        lambda e: e.supplier.name if e.supplier else "Senza fornitore",
+    )
+    payer_breakdown = _compute_cost_breakdown(all_expenses, lambda e: e.payer_label)
 
     return {
         "expense_count": len(all_expenses),
@@ -235,13 +308,17 @@ def calculate_expenses_summary() -> dict:
         "ristrutturazione_refund": ristr_refund,
         "ristrutturazione_net": _q2(ristr_gross - ristr_refund),
         "ristrutturazione_cap": CATEGORY_CAPS[Expense.Category.RISTRUTTURAZIONE],
+        "ristrutturazione_person_shares": _compute_category_person_shares(ristr_refund, people),
         "mobili_gross": mobili_gross,
         "mobili_eligible": mobili_eligible,
         "mobili_refund": mobili_refund,
         "mobili_net": _q2(mobili_gross - mobili_refund),
         "mobili_cap": CATEGORY_CAPS[Expense.Category.MOBILI],
+        "mobili_person_shares": _compute_category_person_shares(mobili_refund, people),
         "people_balances": people_balances,
         "settlements": settlements,
         "yearly_schedule": yearly_schedule,
         "max_annual_refund": max_annual_refund,
+        "supplier_breakdown": supplier_breakdown,
+        "payer_breakdown": payer_breakdown,
     }

@@ -9,7 +9,7 @@
       Spese &amp; Detrazioni
     </h1>
     <p class="max-w-prose text-base leading-relaxed text-base-content/70 sm:text-lg">
-      Gestione di fatture e pagamenti condivisi tra persone o conto comune, con separazione tra ristrutturazione e bonus mobili e proiezione dei rimborsi su 10 anni.
+      Gestione di fatture e pagamenti condivisi tra persone o conto comune, con separazione tra ristrutturazione e bonus mobili e ripartizione dei costi per fornitore.
     </p>
   </section>
 
@@ -18,19 +18,28 @@
 
 <script>
 document.addEventListener('alpine:init', () => {
-  Alpine.data('refundChart', () => ({
-    activeYear: null,
-    activeRistr: '',
-    activeMobili: '',
-    activeTotal: '',
-    selectBar(year, ristr, mobili, total) {
-      this.activeYear = year;
-      this.activeRistr = ristr;
-      this.activeMobili = mobili;
-      this.activeTotal = total;
+  Alpine.data('supplierPieChart', () => ({
+    mode: 'supplier',
+    activeIndex: null,
+    activeName: '',
+    activeAmount: '',
+    activePct: '',
+    activeCount: '',
+    activeColor: '',
+    setMode(newMode) {
+      this.mode = newMode;
+      this.activeIndex = null;
     },
-    clearBar() {
-      this.activeYear = null;
+    selectSlice(index, name, amount, pct, count, color) {
+      this.activeIndex = index;
+      this.activeName = name;
+      this.activeAmount = amount;
+      this.activePct = pct;
+      this.activeCount = count;
+      this.activeColor = color;
+    },
+    clearSlice() {
+      this.activeIndex = null;
     }
   }));
 

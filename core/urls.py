@@ -14,6 +14,7 @@ urlpatterns = [
     path("scadenze/<int:pk>/elimina/", views.deadline_delete, name="deadline_delete"),
     path("documenti/", views.documents_view, name="documents"),
     path("documenti/aggiungi/", views.document_create, name="document_create"),
+    path("documenti/<int:pk>/paga/", views.document_pay, name="document_pay"),
     path("documenti/<int:pk>/elimina/", views.document_delete, name="document_delete"),
     path("spese/", views.expenses_view, name="expenses"),
     path("spese/aggiungi/", views.expense_create, name="expense_create"),

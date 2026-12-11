@@ -4,11 +4,21 @@
       <div class="border-b border-base-300 pb-3">
         <h2 class="font-display text-2xl font-medium tracking-tight">Carica documento</h2>
       </div>
+      <div role="note" class="alert alert-info alert-soft border border-info/30 text-xs leading-relaxed">
+        <span>
+          Fatture e ricevute di bonifico parlante vanno caricate direttamente nella
+          <a href="{% url 'expenses' %}" class="link link-primary font-semibold">pagina Spese</a>.
+          Qui puoi archiviare preventivi, pratiche, planimetrie e altri documenti.
+        </span>
+      </div>
       <form
         hx-post="{% url 'document_create' %}"
         hx-target="#documents-workspace"
         hx-swap="outerHTML"
         hx-encoding="multipart/form-data"
+        enctype="multipart/form-data"
+        hx-indicator="#doc-upload-indicator"
+        hx-disabled-elt="find button[type='submit']"
       >
         {{ document_form }}
       </form>
@@ -16,45 +26,132 @@
   </div>
 
   <div class="lg:col-span-7">
-    <section class="border border-base-300 bg-base-100 p-8 space-y-6">
-      <div class="flex items-baseline justify-between border-b border-base-300 pb-3">
-        <h2 class="font-display text-2xl font-medium tracking-tight">Archivio ({{ documents_count }})</h2>
-        <span class="text-xs uppercase tracking-wider text-base-content/60">Locale</span>
+    <section x-data="documentFilter()" class="border border-base-300 bg-base-100 p-8 space-y-5">
+      <div class="space-y-4 border-b border-base-300 pb-4">
+        <div class="flex items-center justify-between gap-4">
+          <div class="flex items-center gap-2.5">
+            <h2 class="font-display text-2xl font-medium tracking-tight">Archivio</h2>
+            <span class="badge badge-primary badge-soft badge-sm font-semibold tabular-nums px-2.5">{{ documents_count }}</span>
+          </div>
+          <span class="text-xs uppercase tracking-wider text-base-content/50">Locale</span>
+        </div>
+
+        {% if documents %}
+          <div class="flex flex-wrap items-center gap-1">
+            <button type="button" class="btn btn-xs px-2.5 font-normal" :class="category === 'all' ? 'btn-primary' : 'btn-ghost text-base-content/70'" @click="category = 'all'">Tutti</button>
+            <button type="button" class="btn btn-xs px-2.5 font-normal" :class="category === 'fattura' ? 'btn-primary' : 'btn-ghost text-base-content/70'" @click="category = 'fattura'">Fatture</button>
+            <button type="button" class="btn btn-xs px-2.5 font-normal" :class="category === 'bonifico' ? 'btn-primary' : 'btn-ghost text-base-content/70'" @click="category = 'bonifico'">Bonifici</button>
+            <button type="button" class="btn btn-xs px-2.5 font-normal" :class="category === 'preventivo' ? 'btn-primary' : 'btn-ghost text-base-content/70'" @click="category = 'preventivo'">Preventivi</button>
+            <button type="button" class="btn btn-xs px-2.5 font-normal" :class="category === 'pratica' ? 'btn-primary' : 'btn-ghost text-base-content/70'" @click="category = 'pratica'">Pratiche</button>
+            <button type="button" class="btn btn-xs px-2.5 font-normal" :class="category === 'tecnico' ? 'btn-primary' : 'btn-ghost text-base-content/70'" @click="category = 'tecnico'">Tecnici</button>
+          </div>
+        {% endif %}
       </div>
 
       {% if documents %}
         <div class="divide-y divide-base-300/70">
           {% for doc in documents %}
-            <div class="flex items-start justify-between gap-4 py-4 first:pt-0 last:pb-0">
-              <div class="space-y-1">
-                <div class="font-medium">{{ doc.title }}</div>
-                <div class="flex flex-wrap items-center gap-2 text-xs text-base-content/70 tabular-nums">
-                  <span>{{ doc.document_date|date:"d/m/Y" }}</span>
-                  <span class="badge badge-outline badge-xs">{{ doc.get_category_display }}</span>
-                  <a href="{{ doc.file.url }}" target="_blank" class="link link-primary no-underline hover:underline">
-                    {{ doc.filename }}
-                  </a>
+            <article x-show="matches('{{ doc.category }}')" class="py-3 first:pt-0 last:pb-0 transition-colors duration-150 hover:bg-base-200/40 space-y-2.5">
+              <div class="flex items-center justify-between gap-3">
+                <div class="flex items-center gap-3 min-w-0">
+                  <div class="flex h-8 w-8 shrink-0 items-center justify-center" title="{{ doc.get_category_display }}">
+                    {% if doc.category == 'fattura' %}
+                      <i class="ph-bold ph-receipt text-xl text-secondary" aria-hidden="true"></i>
+                    {% elif doc.category == 'bonifico' %}
+                      <i class="ph-bold ph-bank text-xl text-success" aria-hidden="true"></i>
+                    {% elif doc.category == 'preventivo' %}
+                      <i class="ph-bold ph-file-text text-xl text-info" aria-hidden="true"></i>
+                    {% elif doc.category == 'pratica' %}
+                      <i class="ph-bold ph-stamp text-xl text-primary" aria-hidden="true"></i>
+                    {% elif doc.category == 'tecnico' %}
+                      <i class="ph-bold ph-blueprint text-xl text-warning" aria-hidden="true"></i>
+                    {% else %}
+                      <i class="ph-bold ph-file text-xl text-base-content/50" aria-hidden="true"></i>
+                    {% endif %}
+                  </div>
+                  <div class="min-w-0">
+                    <div class="flex items-center gap-2">
+                      <h3 class="text-sm font-medium text-base-content truncate">{{ doc.title }}</h3>
+                      {% if doc.amount %}
+                        <span class="text-xs font-semibold tabular-nums text-base-content/80 shrink-0">{{ doc.amount|floatformat:2 }} €</span>
+                      {% endif %}
+                    </div>
+                    <div class="flex flex-wrap items-center gap-x-2 text-xs text-base-content/55 tabular-nums">
+                      <span>{{ doc.document_date|date:"d/m/Y" }}</span>
+                      {% if doc.notes %}
+                        <span>·</span>
+                        <span class="truncate max-w-48 normal-case">{{ doc.notes }}</span>
+                      {% endif %}
+                    </div>
+                  </div>
                 </div>
-                {% if doc.notes %}
-                  <p class="text-xs text-base-content/60">{{ doc.notes }}</p>
-                {% endif %}
+
+                <div class="flex items-center gap-1.5 shrink-0">
+                  {% if doc.category == 'fattura' and doc.amount %}
+                    {% if doc.linked_expense %}
+                      <a href="{% url 'expenses' %}" class="badge badge-success badge-soft badge-xs no-underline">Pagata</a>
+                    {% else %}
+                      <button
+                        type="button"
+                        class="btn btn-xs btn-soft btn-secondary font-normal"
+                        @click="payingDocId = payingDocId === {{ doc.pk }} ? null : {{ doc.pk }}"
+                      >
+                        Paga
+                      </button>
+                    {% endif %}
+                  {% endif %}
+                  <a
+                    href="{{ doc.file.url }}"
+                    target="_blank"
+                    class="btn btn-xs btn-soft btn-primary font-normal"
+                  >
+                    Apri
+                  </a>
+                  <button
+                    type="button"
+                    class="btn btn-xs btn-ghost font-normal text-base-content/50 hover:bg-error/10 hover:text-error"
+                    hx-post="{% url 'document_delete' doc.pk %}"
+                    hx-target="#documents-workspace"
+                    hx-swap="outerHTML"
+                    hx-confirm="Eliminare il documento {{ doc.title }}?"
+                  >
+                    Elimina
+                  </button>
+                </div>
               </div>
 
-              <button
-                type="button"
-                class="btn btn-ghost btn-xs text-base-content/60 hover:text-error"
-                hx-post="{% url 'document_delete' doc.pk %}"
-                hx-target="#documents-workspace"
-                hx-swap="outerHTML"
-                title="Elimina documento"
-              >
-                ✕
-              </button>
-            </div>
+              {% if doc.category == 'fattura' and doc.amount and not doc.linked_expense %}
+                <form
+                  x-show="payingDocId === {{ doc.pk }}"
+                  x-cloak
+                  hx-post="{% url 'document_pay' doc.pk %}"
+                  hx-target="#documents-workspace"
+                  hx-swap="outerHTML"
+                  class="grid grid-cols-1 gap-2 border-t border-base-300/70 pt-2.5 sm:grid-cols-4 sm:items-end"
+                >
+                  <input type="date" name="payment_date" value="{{ today }}" class="input input-bordered input-xs w-full tabular-nums" required />
+                  <select name="category" class="select select-bordered select-xs w-full">
+                    <option value="ristrutturazione">Ristrutturazione</option>
+                    <option value="mobili">Bonus Mobili</option>
+                  </select>
+                  <select name="paid_by" class="select select-bordered select-xs w-full">
+                    <option value="">Condivisa</option>
+                    {% for p in people %}
+                      <option value="{{ p.pk }}">{{ p.name }}</option>
+                    {% endfor %}
+                  </select>
+                  <button type="submit" class="btn btn-primary btn-xs w-full">Registra spesa</button>
+                </form>
+              {% endif %}
+            </article>
           {% endfor %}
         </div>
       {% else %}
-        <p class="text-sm text-base-content/60">Nessun documento caricato finora.</p>
+        <div class="border border-dashed border-base-300 bg-base-200/30 p-8 text-center">
+          <p class="text-sm text-base-content/70">
+            Nessun documento caricato finora. Carica preventivi, fatture, bonifici parlanti o pratiche edilizie usando il modulo a sinistra.
+          </p>
+        </div>
       {% endif %}
     </section>
   </div>

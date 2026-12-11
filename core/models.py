@@ -128,14 +128,14 @@ class Expense(models.Model):
 
     @property
     def payer_label(self) -> str:
-        """Return the payer's name, account name, or 'Conto comune (50/50)'."""
+        """Return the payer's name, account name, or 'Condivisa'."""
         if not self.is_paid:
             return "Da pagare"
         if self.paid_by:
             return self.paid_by.name
         if self.payment_account:
             return self.payment_account.name
-        return "Conto comune (50/50)"
+        return "Condivisa"
 
 
 class DeductionRate(models.Model):
@@ -251,7 +251,23 @@ class Document(models.Model):
         default=Category.FATTURA,
     )
     file = models.FileField("File", upload_to="documents/%Y/%m/")
-    document_date = models.DateField("Data documento", default=timezone.localdate)
+    document_date = models.DateField("Data", default=timezone.localdate)
+    amount = models.DecimalField(
+        "Importo (€)",
+        max_digits=10,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(Decimal("0.01"))],
+    )
+    linked_expense = models.ForeignKey(
+        Expense,
+        verbose_name="Spesa collegata",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="documents",
+    )
     notes = models.TextField("Note", blank=True)
     uploaded_at = models.DateTimeField(auto_now_add=True)
 
@@ -267,3 +283,9 @@ class Document(models.Model):
     def filename(self) -> str:
         """Return the base filename without directory prefix."""
         return Path(self.file.name).name
+
+    @property
+    def file_extension(self) -> str:
+        """Return uppercase file extension without dot, or 'FILE'."""
+        ext = Path(self.file.name).suffix.lstrip(".").upper()
+        return ext or "FILE"

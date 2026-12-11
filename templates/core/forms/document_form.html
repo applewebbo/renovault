@@ -1,4 +1,4 @@
-<div class="space-y-4">
+<div class="space-y-4" x-data="{ category: '{{ form.category.value|default:'preventivo' }}' }">
   <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
     <div class="space-y-1 sm:col-span-2">
       <label for="{{ form.title.id_for_label }}" class="text-xs uppercase tracking-wider text-base-content/70">
@@ -51,7 +51,11 @@
     </div>
   </div>
 
-  <div class="pt-2">
+  <div class="pt-2 flex flex-wrap items-center gap-4">
     <button type="submit" class="btn btn-primary w-full sm:w-auto">Carica documento</button>
+    <span id="doc-upload-indicator" class="htmx-indicator items-center gap-2 text-xs text-primary">
+      <span class="loading loading-spinner loading-xs"></span>
+      <span>Caricamento in corso...</span>
+    </span>
   </div>
 </div>

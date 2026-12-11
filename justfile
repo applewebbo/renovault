@@ -35,6 +35,11 @@ makemigrations *args:
 migrate *args:
     uv run python manage.py migrate {{args}}
 
+# Apply database migrations on the persistent local app DB (~/.renovault) and rebuild CSS
+migrate-local:
+    RENOVAULT_DATA_DIR="$HOME/.renovault" uv run python manage.py migrate
+    uv run python manage.py tailwind build
+
 # Open Django shell
 shell:
     uv run python manage.py shell

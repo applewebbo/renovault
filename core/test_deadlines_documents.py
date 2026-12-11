@@ -1,11 +1,12 @@
 from datetime import date
+from decimal import Decimal
 
 import pytest
 import time_machine
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
 
-from core.models import Deadline, Document
+from core.models import Deadline, Document, Expense, Person
 
 
 @pytest.mark.django_db
@@ -67,8 +68,12 @@ def test_deadline_list_invalid_and_delete(client):
 
 
 @pytest.mark.django_db
+@time_machine.travel("2026-12-10")
 def test_document_upload_list_and_delete(client, settings, tmp_path):
     settings.MEDIA_ROOT = tmp_path
+
+    res_get = client.get(reverse("documents"))
+    assert 'value="2026-12-10"' in res_get.content.decode()
 
     upload = SimpleUploadedFile(
         "cila.pdf", b"%PDF-1.4 test content", content_type="application/pdf"
@@ -86,6 +91,7 @@ def test_document_upload_list_and_delete(client, settings, tmp_path):
     assert res_upload.status_code == 200
     doc = Document.objects.get(title="CILA protocollata")
     assert doc.filename == "cila.pdf"
+    assert doc.file_extension == "PDF"
     assert "CILA protocollata" in str(doc)
 
     res_page = client.get(reverse("documents"))
@@ -111,12 +117,12 @@ def test_document_upload_list_and_delete(client, settings, tmp_path):
     assert res_redirect.status_code == 302
     assert res_redirect["Location"] == reverse("deadlines")
 
-    upload_redirect = SimpleUploadedFile("fattura.pdf", b"%PDF-1.4", content_type="application/pdf")
+    upload_redirect = SimpleUploadedFile("prev.pdf", b"%PDF-1.4", content_type="application/pdf")
     res_doc_redirect = client.post(
         reverse("document_create"),
         data={
-            "title": "Fattura 1",
-            "category": Document.Category.FATTURA,
+            "title": "Preventivo 1",
+            "category": Document.Category.PREVENTIVO,
             "document_date": "2026-12-06",
             "file": upload_redirect,
         },
@@ -130,3 +136,90 @@ def test_document_upload_list_and_delete(client, settings, tmp_path):
     )
     assert res_del.status_code == 200
     assert not Document.objects.filter(pk=doc.pk).exists()
+
+
+@pytest.mark.django_db
+@time_machine.travel("2026-12-10")
+def test_document_page_blocks_expense_docs_and_shows_disclaimer(client, settings, tmp_path):
+    settings.MEDIA_ROOT = tmp_path
+
+    # Existing invoice & transfer docs (e.g. from expenses) are still shown in archive
+    Document.objects.create(
+        title="Fattura Edilizia",
+        category=Document.Category.FATTURA,
+        document_date=date(2026, 11, 30),
+        amount=Decimal("1250.00"),
+        file=SimpleUploadedFile("ft.pdf", b"%PDF-1.4", content_type="application/pdf"),
+    )
+    Document.objects.create(
+        title="Bonifico Edilizia",
+        category=Document.Category.BONIFICO,
+        document_date=date(2026, 12, 1),
+        amount=Decimal("1250.00"),
+        file=SimpleUploadedFile("bon.pdf", b"%PDF-1.4", content_type="application/pdf"),
+    )
+
+    res_get = client.get(reverse("documents"))
+    assert res_get.status_code == 200
+    html = res_get.content.decode()
+    assert "Fattura Edilizia" in html
+    assert "Bonifico Edilizia" in html
+    assert "pagina Spese" in html or "Spese" in html
+    assert '<option value="fattura">' not in html
+    assert '<option value="bonifico">' not in html
+
+    # Attempting to POST category=fattura or category=bonifico is rejected
+    for forbidden in (Document.Category.FATTURA, Document.Category.BONIFICO):
+        res_bad = client.post(
+            reverse("document_create"),
+            data={
+                "title": "Tentativo",
+                "category": forbidden,
+                "document_date": "2026-12-10",
+                "file": SimpleUploadedFile("x.pdf", b"%PDF-1.4", content_type="application/pdf"),
+            },
+            HTTP_HX_REQUEST="true",
+        )
+        assert res_bad.status_code == 200
+        assert not Document.objects.filter(title="Tentativo").exists()
+
+
+@pytest.mark.django_db
+@time_machine.travel("2026-12-10")
+def test_document_invoice_pay_creates_expense(client, settings, tmp_path):
+    settings.MEDIA_ROOT = tmp_path
+    marco = Person.objects.create(name="Marco")
+
+    upload = SimpleUploadedFile("fattura_63.pdf", b"%PDF-1.4", content_type="application/pdf")
+    doc = Document.objects.create(
+        title="63/001 EDIL COLOR SRL",
+        category=Document.Category.FATTURA,
+        document_date=date(2026, 11, 30),
+        amount=Decimal("1250.00"),
+        file=upload,
+    )
+    assert doc.amount == Decimal("1250.00")
+
+    res_pay = client.post(
+        reverse("document_pay", args=[doc.pk]),
+        data={
+            "payment_date": "2026-12-10",
+            "paid_by": str(marco.pk),
+            "category": Expense.Category.RISTRUTTURAZIONE,
+        },
+        HTTP_HX_REQUEST="true",
+    )
+    assert res_pay.status_code == 200
+    doc.refresh_from_db()
+    assert doc.linked_expense is not None
+    assert doc.linked_expense.amount == Decimal("1250.00")
+    assert doc.linked_expense.paid_by == marco
+    assert doc.linked_expense.payment_date == date(2026, 12, 10)
+
+    # Calling pay again does not create a duplicate expense
+    client.post(
+        reverse("document_pay", args=[doc.pk]),
+        data={"payment_date": "2026-12-10"},
+        HTTP_HX_REQUEST="true",
+    )
+    assert Expense.objects.count() == 1

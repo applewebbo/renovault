@@ -1,6 +1,6 @@
 <div
   class="space-y-4"
-  x-data="expenseFormState({% if form.payment_date.value %}true{% else %}false{% endif %})"
+  x-data="expenseFormState({% if form.is_paid.value or form.payment_date.value %}true{% else %}false{% endif %})"
 >
   <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
     <div class="space-y-1 sm:col-span-2 lg:col-span-2">
@@ -68,7 +68,17 @@
       {% endif %}
     </div>
 
-    <div class="space-y-1 sm:col-span-2">
+    <div class="space-y-1 sm:col-span-2 lg:col-span-1">
+      <label for="{{ form.invoice_file.id_for_label }}" class="text-xs uppercase tracking-wider text-base-content/70">
+        {{ form.invoice_file.label }} *
+      </label>
+      {{ form.invoice_file }}
+      {% if form.invoice_file.errors %}
+        <p class="text-xs text-error">{{ form.invoice_file.errors|join:", " }}</p>
+      {% endif %}
+    </div>
+
+    <div class="space-y-1 sm:col-span-2 lg:col-span-3">
       <label for="{{ form.notes.id_for_label }}" class="text-xs uppercase tracking-wider text-base-content/70">
         {{ form.notes.label }}
       </label>
@@ -76,17 +86,20 @@
     </div>
 
     <div class="sm:col-span-2 lg:col-span-3 border-t border-base-300/70 pt-3 space-y-3">
-      <label class="flex items-center gap-2 text-sm cursor-pointer">
-        <input type="checkbox" x-model="isPaid" class="checkbox checkbox-primary checkbox-sm" />
-        <span>Fattura già pagata (deseleziona per registrarla come "Da pagare")</span>
+      <label for="{{ form.is_paid.id_for_label }}" class="flex items-center gap-2 text-sm cursor-pointer">
+        {{ form.is_paid }}
+        <span>{{ form.is_paid.label }}</span>
       </label>
 
-      <div x-show="isPaid" x-cloak class="grid grid-cols-1 gap-4 sm:grid-cols-3 pt-1">
+      <div x-show="isPaid" x-cloak class="grid grid-cols-1 gap-4 sm:grid-cols-2 pt-1">
         <div class="space-y-1">
           <label for="{{ form.payment_date.id_for_label }}" class="text-xs uppercase tracking-wider text-base-content/70">
-            {{ form.payment_date.label }}
+            {{ form.payment_date.label }} *
           </label>
           {{ form.payment_date }}
+          {% if form.payment_date.errors %}
+            <p class="text-xs text-error">{{ form.payment_date.errors|join:", " }}</p>
+          {% endif %}
         </div>
         <div class="space-y-1">
           <label for="{{ form.paid_by.id_for_label }}" class="text-xs uppercase tracking-wider text-base-content/70">
@@ -99,6 +112,15 @@
             {{ form.payment_account.label }}
           </label>
           {{ form.payment_account }}
+        </div>
+        <div class="space-y-1">
+          <label for="{{ form.receipt_file.id_for_label }}" class="text-xs uppercase tracking-wider text-base-content/70">
+            {{ form.receipt_file.label }} *
+          </label>
+          {{ form.receipt_file }}
+          {% if form.receipt_file.errors %}
+            <p class="text-xs text-error">{{ form.receipt_file.errors|join:", " }}</p>
+          {% endif %}
         </div>
       </div>
     </div>

@@ -71,7 +71,9 @@ def test_build_sheets_payload_contains_all_tabs():
     assert any("Saldo lavori" in row for row in payload[TAB_DEADLINES])
     assert any("CILA" in row for row in payload[TAB_DOCUMENTS])
     assert any("Giulia" in row for row in payload[TAB_CONFIG])
-    assert any("2027" in str(row[0]) for row in payload[TAB_SUMMARY])
+    assert any("COSTI PER FORNITORE" in str(row[0]) for row in payload[TAB_SUMMARY])
+    assert any("Edilizia Rossi" in str(row[0]) for row in payload[TAB_SUMMARY])
+    assert not any("PROIEZIONE RIMBORSI 10 ANNI" in str(row[0]) for row in payload[TAB_SUMMARY])
 
 
 class FakeWorksheet:
@@ -155,7 +157,10 @@ def test_sync_to_google_sheets_unconfigured_and_formatted_push(settings, tmp_pat
     assert fake_client.opened_key == "SHEET123"
     assert TAB_SUMMARY in fake_sheet._sheets
     assert TAB_EXPENSES in fake_sheet._sheets
-    assert any("addChart" in req for req in fake_sheet.batch_requests)
+    chart_reqs = [req["addChart"] for req in fake_sheet.batch_requests if "addChart" in req]
+    assert len(chart_reqs) == 1
+    assert "pieChart" in chart_reqs[0]["chart"]["spec"]
+    assert "basicChart" not in chart_reqs[0]["chart"]["spec"]
 
     cfg.refresh_from_db()
     assert cfg.last_synced_at is not None

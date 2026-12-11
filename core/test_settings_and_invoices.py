@@ -2,6 +2,7 @@ from datetime import date
 from decimal import Decimal
 
 import pytest
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
 
 from core.models import Account, DeductionRate, Expense, Person, Supplier
@@ -114,7 +115,8 @@ def test_person_delete_with_transfer_or_cascade(client):
 
 
 @pytest.mark.django_db
-def test_unpaid_invoice_then_mark_paid_later(client):
+def test_unpaid_invoice_then_mark_paid_later(client, settings, tmp_path):
+    settings.MEDIA_ROOT = tmp_path
     marco = Person.objects.create(name="Marco")
     sup = Supplier.objects.create(name="Termoidraulica Bianchi")
 
@@ -129,6 +131,9 @@ def test_unpaid_invoice_then_mark_paid_later(client):
             "date": "2026-09-10",
             "category": Expense.Category.RISTRUTTURAZIONE,
             "deduction_rate": "50.00",
+            "invoice_file": SimpleUploadedFile(
+                "ft42.pdf", b"%PDF-1.4", content_type="application/pdf"
+            ),
         },
         HTTP_HX_REQUEST="true",
     )
@@ -150,6 +155,9 @@ def test_unpaid_invoice_then_mark_paid_later(client):
         data={
             "payment_date": "2026-10-05",
             "paid_by": str(marco.pk),
+            "receipt_file": SimpleUploadedFile(
+                "bon42.pdf", b"%PDF-1.4", content_type="application/pdf"
+            ),
         },
         HTTP_HX_REQUEST="true",
     )
@@ -253,8 +261,15 @@ def test_deduction_rate_settings_crud_and_auto_lookup(client):
             "title": "Tetto",
             "amount": "1000.00",
             "date": "2026-06-01",
+            "is_paid": "on",
             "payment_date": "2026-06-05",
             "category": Expense.Category.RISTRUTTURAZIONE,
+            "invoice_file": SimpleUploadedFile(
+                "tetto.pdf", b"%PDF-1.4", content_type="application/pdf"
+            ),
+            "receipt_file": SimpleUploadedFile(
+                "bon_tetto.pdf", b"%PDF-1.4", content_type="application/pdf"
+            ),
         },
         HTTP_HX_REQUEST="true",
     )

@@ -282,22 +282,26 @@
       <div class="flex flex-wrap gap-2">
         <button
           type="button"
-          class="btn btn-outline btn-sm"
+          class="btn btn-outline btn-sm gap-2"
           hx-post="{% url 'google_import_now' %}"
           hx-target="#settings-workspace"
           hx-swap="outerHTML"
+          hx-disabled-elt="this"
           hx-confirm="Importare i dati dal Google Sheet nel database locale?"
         >
-          Importa da Google Sheet
+          <span class="loading loading-spinner loading-xs htmx-indicator"></span>
+          <span>Importa da Google Sheet</span>
         </button>
         <button
           type="button"
-          class="btn btn-primary btn-sm"
+          class="btn btn-primary btn-sm gap-2"
           hx-post="{% url 'google_sync_now' %}"
           hx-target="#settings-workspace"
           hx-swap="outerHTML"
+          hx-disabled-elt="this"
         >
-          Sincronizza ora
+          <span class="loading loading-spinner loading-xs htmx-indicator"></span>
+          <span>Sincronizza ora</span>
         </button>
       </div>
     </div>
