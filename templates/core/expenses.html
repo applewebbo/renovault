@@ -45,9 +45,18 @@ document.addEventListener('alpine:init', () => {
 
   Alpine.data('expenseFilter', () => ({
     category: 'all',
-    payingId: null,
+    payTitle: '',
+    payAmount: '',
     matches(rowCategory) {
       return this.category === 'all' || this.category === rowCategory;
+    },
+    openPayModal(url, title, amount) {
+      this.payTitle = title;
+      this.payAmount = amount;
+      this.$refs.payForm.reset();
+      this.$refs.payForm.setAttribute('hx-post', url);
+      htmx.process(this.$refs.payForm);
+      this.$refs.payModal.showModal();
     }
   }));
 

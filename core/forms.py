@@ -152,7 +152,7 @@ class ExpenseForm(forms.ModelForm):
         ),
     )
     receipt_file = forms.FileField(
-        label="Ricevuta bonifico parlante",
+        label="Ricevuta",
         required=False,
         widget=forms.ClearableFileInput(
             attrs={

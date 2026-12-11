@@ -130,6 +130,12 @@
     <p class="text-xs text-base-content/60">
       L'aliquota di detrazione viene applicata automaticamente in base alle regole configurate in <a href="{% url 'settings_page' %}#aliquote" class="link link-primary">Impostazioni</a>.
     </p>
-    <button type="submit" class="btn btn-primary w-full sm:w-auto">Registra spesa / fattura</button>
+    <div class="flex flex-wrap items-center gap-3 w-full sm:w-auto">
+      <button type="submit" class="btn btn-primary w-full sm:w-auto">Registra spesa / fattura</button>
+      <span id="expense-save-indicator" class="htmx-indicator items-center gap-2 text-xs text-primary">
+        <span class="loading loading-spinner loading-xs"></span>
+        <span>Salvataggio in corso...</span>
+      </span>
+    </div>
   </div>
 </div>

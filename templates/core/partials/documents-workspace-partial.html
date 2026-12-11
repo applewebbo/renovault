@@ -89,33 +89,46 @@
                 <div class="flex items-center gap-1.5 shrink-0">
                   {% if doc.category == 'fattura' and doc.amount %}
                     {% if doc.linked_expense %}
-                      <a href="{% url 'expenses' %}" class="badge badge-success badge-soft badge-xs no-underline">Pagata</a>
+                      <a
+                        href="{% url 'expenses' %}"
+                        class="btn btn-xs btn-circle btn-soft btn-success no-underline"
+                        title="Pagata — vai alle spese"
+                        aria-label="Pagata"
+                      >
+                        <i class="ph-bold ph-check text-base" aria-hidden="true"></i>
+                      </a>
                     {% else %}
                       <button
                         type="button"
-                        class="btn btn-xs btn-soft btn-secondary font-normal"
+                        class="btn btn-xs btn-square btn-soft btn-secondary"
+                        title="Paga"
+                        aria-label="Paga"
                         @click="payingDocId = payingDocId === {{ doc.pk }} ? null : {{ doc.pk }}"
                       >
-                        Paga
+                        <i class="ph-bold ph-credit-card text-base" aria-hidden="true"></i>
                       </button>
                     {% endif %}
                   {% endif %}
                   <a
                     href="{{ doc.file.url }}"
                     target="_blank"
-                    class="btn btn-xs btn-soft btn-primary font-normal"
+                    class="btn btn-xs btn-square btn-soft btn-primary"
+                    title="Apri documento"
+                    aria-label="Apri documento"
                   >
-                    Apri
+                    <i class="ph-bold ph-eye text-base" aria-hidden="true"></i>
                   </a>
                   <button
                     type="button"
-                    class="btn btn-xs btn-ghost font-normal text-base-content/50 hover:bg-error/10 hover:text-error"
+                    class="btn btn-xs btn-square btn-soft btn-error"
                     hx-post="{% url 'document_delete' doc.pk %}"
                     hx-target="#documents-workspace"
                     hx-swap="outerHTML"
                     hx-confirm="Eliminare il documento {{ doc.title }}?"
+                    title="Elimina documento"
+                    aria-label="Elimina documento"
                   >
-                    Elimina
+                    <i class="ph-bold ph-trash text-base" aria-hidden="true"></i>
                   </button>
                 </div>
               </div>

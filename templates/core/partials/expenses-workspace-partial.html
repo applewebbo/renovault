@@ -167,6 +167,8 @@
       hx-swap="outerHTML"
       hx-encoding="multipart/form-data"
       enctype="multipart/form-data"
+      hx-indicator="#expense-save-indicator"
+      hx-disabled-elt="find button[type='submit']"
     >
       {{ expense_form }}
     </form>
@@ -189,9 +191,8 @@
             <tr>
               <th>Fattura</th>
               <th>Fornitore &amp; Descrizione</th>
-              <th>Categoria</th>
-              <th>Stato / Pagamento</th>
-              <th class="text-right">Detrazione</th>
+              <th class="text-center">Categoria</th>
+              <th>Stato</th>
               <th class="text-right">Importo</th>
               <th></th>
             </tr>
@@ -213,82 +214,68 @@
                   {% if expense.notes %}
                     <div class="text-xs text-base-content/60">{{ expense.notes }}</div>
                   {% endif %}
-                  {% if expense.documents.all %}
-                    <div class="mt-1 flex flex-wrap gap-1.5">
-                      {% for doc in expense.documents.all %}
-                        <a href="{{ doc.file.url }}" target="_blank" class="badge badge-outline badge-xs no-underline hover:badge-primary">
-                          {{ doc.get_category_display }}
-                        </a>
-                      {% endfor %}
-                    </div>
-                  {% endif %}
                 </td>
-                <td>
+                <td class="text-center">
                   {% if expense.category == 'ristrutturazione' %}
-                    <span class="badge badge-primary badge-outline badge-sm">Ristrutturazione</span>
+                    <span class="inline-flex items-center justify-center" title="Ristrutturazione" aria-label="Ristrutturazione">
+                      <i class="ph-bold ph-hammer text-xl text-primary" aria-hidden="true"></i>
+                    </span>
                   {% else %}
-                    <span class="badge badge-secondary badge-outline badge-sm">Mobili</span>
+                    <span class="inline-flex items-center justify-center" title="Bonus Mobili" aria-label="Bonus Mobili">
+                      <i class="ph-bold ph-armchair text-xl text-secondary" aria-hidden="true"></i>
+                    </span>
                   {% endif %}
                 </td>
                 <td class="text-sm">
                   {% if expense.is_paid %}
-                    <div>{{ expense.payer_label }}</div>
-                    <div class="text-xs text-base-content/60 tabular-nums">Pagata il {{ expense.payment_date|date:"d/m/Y" }}</div>
+                    <div class="tabular-nums">Pagata il {{ expense.payment_date|date:"d/m/Y" }}</div>
+                    <div class="text-xs text-base-content/60">{{ expense.payer_label }}</div>
                   {% else %}
-                    <div class="flex flex-col gap-2">
-                      <span class="badge badge-warning badge-outline badge-sm">Da pagare</span>
-                      <button
-                        type="button"
-                        class="btn btn-xs btn-outline w-fit"
-                        @click="payingId = payingId === {{ expense.pk }} ? null : {{ expense.pk }}"
-                      >
-                        Segna pagata
-                      </button>
-                      <form
-                        x-show="payingId === {{ expense.pk }}"
-                        x-cloak
-                        hx-post="{% url 'expense_mark_paid' expense.pk %}"
-                        hx-target="#expenses-workspace"
-                        hx-swap="outerHTML"
-                        hx-encoding="multipart/form-data"
-                        enctype="multipart/form-data"
-                        class="space-y-2 border border-base-300 bg-base-200/50 p-3 min-w-56"
-                      >
-                        <input type="date" name="payment_date" value="{{ today }}" class="input input-bordered input-xs w-full tabular-nums" required />
-                        <select name="paid_by" class="select select-bordered select-xs w-full">
-                          <option value="">Condivisa</option>
-                          {% for p in people %}
-                            <option value="{{ p.pk }}">{{ p.name }}</option>
-                          {% endfor %}
-                        </select>
-                        <select name="payment_account" class="select select-bordered select-xs w-full">
-                          <option value="">— Conto —</option>
-                          {% for acc in accounts %}
-                            <option value="{{ acc.pk }}">{{ acc.name }}</option>
-                          {% endfor %}
-                        </select>
-                        <div class="space-y-1">
-                          <label class="text-[11px] uppercase tracking-wider text-base-content/70">Ricevuta bonifico *</label>
-                          <input type="file" name="receipt_file" class="file-input file-input-bordered file-input-xs w-full" required />
-                        </div>
-                        <button type="submit" class="btn btn-primary btn-xs w-full">Conferma pagamento</button>
-                      </form>
-                    </div>
+                    <span class="badge badge-warning badge-outline badge-sm whitespace-nowrap">Da pagare</span>
                   {% endif %}
                 </td>
-                <td class="text-right tabular-nums text-sm">{{ expense.effective_rate|floatformat:0 }}%</td>
-                <td class="text-right font-semibold tabular-nums">{{ expense.amount|floatformat:2 }} €</td>
+                <td class="text-right font-semibold tabular-nums whitespace-nowrap">{{ expense.amount|floatformat:2 }} €</td>
                 <td class="text-right">
-                  <button
-                    type="button"
-                    class="btn btn-ghost btn-xs text-base-content/60 hover:text-error"
-                    hx-post="{% url 'expense_delete' expense.pk %}"
-                    hx-target="#expenses-workspace"
-                    hx-swap="outerHTML"
-                    title="Elimina spesa"
-                  >
-                    ✕
-                  </button>
+                  <div class="flex items-center justify-end gap-1 whitespace-nowrap">
+                    {% if not expense.is_paid %}
+                      <button
+                        type="button"
+                        class="btn btn-xs btn-square btn-soft btn-secondary"
+                        title="Paga"
+                        aria-label="Paga"
+                        @click="openPayModal('{% url 'expense_mark_paid' expense.pk %}', '{{ expense.title|escapejs }}', '{{ expense.amount|floatformat:2 }}')"
+                      >
+                        <i class="ph-bold ph-credit-card text-base" aria-hidden="true"></i>
+                      </button>
+                    {% endif %}
+                    {% for doc in expense.documents.all %}
+                      <a
+                        href="{{ doc.file.url }}"
+                        target="_blank"
+                        class="btn btn-xs btn-square btn-soft btn-primary"
+                        title="{% if doc.category == 'bonifico' %}Apri ricevuta bonifico{% else %}Apri fattura{% endif %}"
+                        aria-label="{% if doc.category == 'bonifico' %}Apri ricevuta bonifico{% else %}Apri fattura{% endif %}"
+                      >
+                        {% if doc.category == 'bonifico' %}
+                          <i class="ph-bold ph-bank text-base" aria-hidden="true"></i>
+                        {% else %}
+                          <i class="ph-bold ph-file-text text-base" aria-hidden="true"></i>
+                        {% endif %}
+                      </a>
+                    {% endfor %}
+                    <button
+                      type="button"
+                      class="btn btn-xs btn-square btn-ghost text-base-content/50 hover:bg-error/10 hover:text-error"
+                      hx-post="{% url 'expense_delete' expense.pk %}"
+                      hx-target="#expenses-workspace"
+                      hx-swap="outerHTML"
+                      hx-confirm="Eliminare la spesa {{ expense.title }}?"
+                      title="Elimina spesa"
+                      aria-label="Elimina spesa"
+                    >
+                      <i class="ph-bold ph-trash text-base" aria-hidden="true"></i>
+                    </button>
+                  </div>
                 </td>
               </tr>
             {% endfor %}
@@ -298,6 +285,74 @@
     {% else %}
       <p class="text-sm text-base-content/60">Nessuna spesa registrata finora.</p>
     {% endif %}
+
+    <dialog id="pay-expense-modal" x-ref="payModal" class="modal">
+      <div class="modal-box max-w-xl border border-base-300 bg-base-100 rounded-none p-8 space-y-5">
+        <div class="flex items-start justify-between gap-4 border-b border-base-300 pb-3">
+          <div>
+            <h3 class="font-display text-xl font-medium tracking-tight">Registra pagamento</h3>
+            <p class="text-sm text-base-content/70 tabular-nums">
+              <span x-text="payTitle"></span> — <strong x-text="payAmount + ' €'"></strong>
+            </p>
+          </div>
+          <button type="button" class="btn btn-ghost btn-sm" @click="$refs.payModal.close()">✕</button>
+        </div>
+
+        <form
+          x-ref="payForm"
+          hx-encoding="multipart/form-data"
+          enctype="multipart/form-data"
+          hx-target="#expenses-workspace"
+          hx-swap="outerHTML"
+          hx-indicator="#pay-modal-indicator"
+          hx-disabled-elt="find button[type='submit']"
+          @htmx:after-request="$refs.payModal.close()"
+          class="space-y-4"
+        >
+          {% csrf_token %}
+          <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div class="space-y-1">
+              <label class="text-xs uppercase tracking-wider text-base-content/70">Data pagamento *</label>
+              <input type="date" name="payment_date" value="{{ today }}" class="input input-bordered w-full tabular-nums" required />
+            </div>
+            <div class="space-y-1">
+              <label class="text-xs uppercase tracking-wider text-base-content/70">Pagato da</label>
+              <select name="paid_by" class="select select-bordered w-full">
+                <option value="">Condivisa</option>
+                {% for p in people %}
+                  <option value="{{ p.pk }}">{{ p.name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="space-y-1">
+              <label class="text-xs uppercase tracking-wider text-base-content/70">Conto di pagamento</label>
+              <select name="payment_account" class="select select-bordered w-full">
+                <option value="">— Nessun conto specifico —</option>
+                {% for acc in accounts %}
+                  <option value="{{ acc.pk }}">{{ acc.name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="space-y-1">
+              <label class="block text-xs uppercase tracking-wider text-base-content/70">Ricevuta *</label>
+              <input type="file" name="receipt_file" class="file-input file-input-bordered w-full" required />
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-end gap-3 pt-2 border-t border-base-300/70">
+            <span id="pay-modal-indicator" class="htmx-indicator items-center gap-2 text-xs text-primary mr-auto">
+              <span class="loading loading-spinner loading-xs"></span>
+              <span>Salvataggio in corso...</span>
+            </span>
+            <button type="button" class="btn btn-ghost btn-sm" @click="$refs.payModal.close()">Annulla</button>
+            <button type="submit" class="btn btn-primary btn-sm">Conferma pagamento</button>
+          </div>
+        </form>
+      </div>
+      <form method="dialog" class="modal-backdrop">
+        <button>Chiudi</button>
+      </form>
+    </dialog>
   </section>
 
   <section x-data="supplierPieChart()" class="border border-base-300 bg-base-100 p-8 space-y-6">

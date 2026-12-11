@@ -65,6 +65,9 @@ def test_deadline_list_invalid_and_delete(client):
     )
     assert res_del.status_code == 200
     assert not Deadline.objects.filter(pk=deadline.pk).exists()
+    del_html = res_del.content.decode()
+    assert 'id="deadlines-workspace"' in del_html
+    assert "Consegna CILA" not in del_html
 
 
 @pytest.mark.django_db
@@ -96,7 +99,13 @@ def test_document_upload_list_and_delete(client, settings, tmp_path):
 
     res_page = client.get(reverse("documents"))
     assert res_page.status_code == 200
-    assert "CILA protocollata" in res_page.content.decode()
+    page_html = res_page.content.decode()
+    assert "CILA protocollata" in page_html
+    assert "ph-eye" in page_html
+    assert "ph-trash" in page_html
+    assert "btn-soft btn-error" in page_html
+    assert ">Apri<" not in page_html
+    assert ">Elimina<" not in page_html
 
     res_invalid = client.post(
         reverse("document_create"),
@@ -136,6 +145,9 @@ def test_document_upload_list_and_delete(client, settings, tmp_path):
     )
     assert res_del.status_code == 200
     assert not Document.objects.filter(pk=doc.pk).exists()
+    del_html = res_del.content.decode()
+    assert 'id="documents-workspace"' in del_html
+    assert "CILA protocollata" not in del_html
 
 
 @pytest.mark.django_db
@@ -210,6 +222,10 @@ def test_document_invoice_pay_creates_expense(client, settings, tmp_path):
         HTTP_HX_REQUEST="true",
     )
     assert res_pay.status_code == 200
+    pay_html = res_pay.content.decode()
+    assert "btn-circle btn-soft btn-success" in pay_html
+    assert "ph-check" in pay_html
+    assert ">Pagata<" not in pay_html
     doc.refresh_from_db()
     assert doc.linked_expense is not None
     assert doc.linked_expense.amount == Decimal("1250.00")

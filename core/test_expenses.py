@@ -339,6 +339,12 @@ def test_supplier_breakdown_and_expenses_pie_chart(client):
     page_html = client.get(reverse("expenses")).content.decode()
     assert "Detrazione per persona" in page_html
     assert "€/anno" in page_html
+    assert 'hx-indicator="#expense-save-indicator"' in page_html
+    assert 'id="expense-save-indicator"' in page_html
+    assert "ph-hammer" in page_html
+    assert "ph-armchair" in page_html
+    assert 'id="pay-expense-modal"' in page_html
+    assert "Segna pagata" not in page_html
 
 
 @pytest.mark.django_db
