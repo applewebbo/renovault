@@ -1,9 +1,12 @@
 import importlib
+from datetime import date
 
 import pytest
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
 
 import core.urls
+from core.models import Document
 
 
 @pytest.mark.django_db
@@ -16,6 +19,32 @@ def test_home_renders_dashboard_and_vendored_assets(client):
     assert "css/tailwind.css" in content
     assert "vendor/js/alpine.min.js" in content
     assert "django_htmx" in content or "htmx" in content
+    assert 'class="btn btn-primary btn-sm">Gestisci scadenze</a>' in content
+    assert 'class="btn btn-primary btn-sm">Carica documenti</a>' in content
+
+
+@pytest.mark.django_db
+def test_home_shows_last_5_documents_excluding_bonifici(client, settings, tmp_path):
+    settings.MEDIA_ROOT = tmp_path
+    for day in range(1, 7):
+        Document.objects.create(
+            title=f"Doc {day}",
+            category=Document.Category.FATTURA,
+            document_date=date(2026, 6, day),
+            file=SimpleUploadedFile(f"doc{day}.pdf", b"%PDF-1.4", content_type="application/pdf"),
+        )
+    Document.objects.create(
+        title="Bonifico Escluso",
+        category=Document.Category.BONIFICO,
+        document_date=date(2026, 6, 10),
+        file=SimpleUploadedFile("bon.pdf", b"%PDF-1.4", content_type="application/pdf"),
+    )
+
+    content = client.get(reverse("home")).content.decode()
+    assert "Bonifico Escluso" not in content
+    for day in range(2, 7):
+        assert f"Doc {day}" in content
+    assert "Doc 1" not in content
 
 
 def test_well_known_change_password_redirects(client):

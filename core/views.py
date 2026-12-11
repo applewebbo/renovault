@@ -86,7 +86,7 @@ def home(request: HttpRequest) -> HttpResponse:
             "open_deadlines_count": open_deadlines.count(),
             "upcoming_deadlines": open_deadlines[:3],
             "documents_count": documents.count(),
-            "recent_documents": documents[:3],
+            "recent_documents": documents.exclude(category=Document.Category.BONIFICO)[:5],
         },
     )
 
