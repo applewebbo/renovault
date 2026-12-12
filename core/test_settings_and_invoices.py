@@ -57,7 +57,7 @@ def test_settings_page_account_and_supplier_crud(client):
     assert "50/50" not in sup_html
     assert "Conto condiviso" in sup_html
     assert "ph-users" in sup_html
-    assert "bg-primary text-primary-content" in sup_html
+    assert 'aria-label="Conto condiviso"' in sup_html
     assert "+ Aggiungi persona" in sup_html
     assert "+ Aggiungi conto" in sup_html
     assert 'id="person-create-modal"' in sup_html

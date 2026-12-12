@@ -19,8 +19,10 @@ def test_home_renders_dashboard_and_vendored_assets(client):
     assert "css/tailwind.css" in content
     assert "vendor/js/alpine.min.js" in content
     assert "django_htmx" in content or "htmx" in content
-    assert 'class="btn btn-primary btn-sm">Gestisci scadenze</a>' in content
-    assert 'class="btn btn-primary btn-sm">Carica documenti</a>' in content
+    assert f'href="{reverse("deadlines")}"' in content
+    assert "Gestisci scadenze" in content
+    assert f'href="{reverse("documents")}"' in content
+    assert "Carica documenti" in content
 
 
 @pytest.mark.django_db

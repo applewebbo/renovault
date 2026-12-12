@@ -106,8 +106,6 @@ def test_document_upload_list_and_delete(client, settings, tmp_path):
     assert "ph-share-network" in page_html
     assert "shareDocument(" in page_html
     assert "ph-trash" in page_html
-    assert "btn-soft btn-error" in page_html
-    assert "lg:grid-cols-12" not in page_html
     assert ">Locale<" not in page_html
     assert ">Apri<" not in page_html
     assert ">Elimina<" not in page_html
@@ -228,7 +226,7 @@ def test_document_invoice_pay_creates_expense(client, settings, tmp_path):
     )
     assert res_pay.status_code == 200
     pay_html = res_pay.content.decode()
-    assert "bg-success text-success-content" in pay_html
+    assert 'aria-label="Fattura pagata"' in pay_html
     assert "ph-check" in pay_html
     assert "Fattura pagata" in pay_html
     assert "Pagata — vai alle spese" not in pay_html

@@ -2,16 +2,29 @@ import json
 from datetime import date
 from decimal import Decimal
 
+import gspread
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
 
-from core.models import Account, Deadline, Document, Expense, GoogleSyncSettings, Person, Supplier
+from core.models import (
+    Account,
+    Deadline,
+    DeductionRate,
+    Document,
+    Expense,
+    GoogleSyncSettings,
+    Person,
+    Supplier,
+)
 from core.sheets_sync import (
     TAB_CONFIG,
     TAB_DEADLINES,
     TAB_EXPENSES,
     TAB_SUMMARY,
+    _open_gspread_client,
+    _parse_sheet_date,
+    _parse_sheet_decimal,
     build_sheets_payload,
     extract_spreadsheet_id,
     flush_pending_sync,
@@ -274,7 +287,8 @@ def test_import_from_google_sheets_populates_empty_database(client, settings, tm
 
     res_settings = client.get(reverse("settings_page"))
     settings_html = res_settings.content.decode()
-    assert "ph-check-circle text-success" in settings_html
+    assert "ph-check-circle" in settings_html
+    assert 'title="Sincronizzato con successo"' in settings_html
     assert ">Sincronizzato con successo<" not in settings_html
 
     # Wipe local data (simulating a brand-new Mac install)
@@ -380,3 +394,108 @@ def test_offline_pending_sync_status_and_flush_endpoints(client, settings, tmp_p
     sync_if_enabled()
     cfg.refresh_from_db()
     assert cfg.pending_sync is True
+
+
+@pytest.mark.django_db
+def test_sheets_sync_parsing_oauth_and_import_edge_cases(settings, tmp_path, monkeypatch):
+    # Parsers
+    assert _parse_sheet_date("") is None
+    assert _parse_sheet_date("invalid-date") is None
+    assert _parse_sheet_decimal("") is None
+    assert _parse_sheet_decimal("1.234,56 €") == Decimal("1234.56")
+    assert _parse_sheet_decimal("12,50") == Decimal("12.50")
+    assert _parse_sheet_decimal("not-a-number") is None
+
+    # import_from_google_sheets missing config / creds
+    cfg = GoogleSyncSettings.get_solo()
+    cfg.spreadsheet_id = ""
+    cfg.save()
+    ok_no_id, _ = import_from_google_sheets()
+    assert ok_no_id is False
+
+    cfg.spreadsheet_id = "SHEET_EDGES"
+    cfg.save()
+    missing_creds = tmp_path / "missing.json"
+    settings.GOOGLE_CREDENTIALS_PATH = missing_creds
+    ok_no_creds, _ = import_from_google_sheets()
+    assert ok_no_creds is False
+
+    # OAuth credentials branch in _open_gspread_client
+    oauth_creds = tmp_path / "oauth.json"
+    oauth_creds.write_text(json.dumps({"installed": {"client_id": "123"}}))
+    settings.GOOGLE_CREDENTIALS_PATH = oauth_creds
+    called_with: dict = {}
+    monkeypatch.setattr(
+        gspread,
+        "oauth",
+        lambda **kwargs: called_with.update(kwargs) or "oauth-client",
+    )
+    assert _open_gspread_client(str(oauth_creds)) == "oauth-client"
+    assert called_with["credentials_filename"] == str(oauth_creds)
+
+    # DeductionRate in build_sheets_payload & import edge cases (blank/short rows, categories)
+    DeductionRate.objects.create(
+        year=2026,
+        category=Expense.Category.RISTRUTTURAZIONE,
+        rate=Decimal("50.00"),
+    )
+    payload = build_sheets_payload()
+    assert any(row[0] == "Aliquota" and row[1] == "2026" for row in payload[TAB_CONFIG])
+
+    fake_sheet = FakeSpreadsheet()
+    fake_client = FakeGspreadClient(fake_sheet)
+    sync_to_google_sheets(force=True, client_factory=lambda _p: fake_client)
+
+    fake_sheet._sheets[TAB_CONFIG].updated_values.extend(
+        [
+            [""],
+            ["Aliquota", "2027", "Mobili", "50%"],
+        ]
+    )
+    fake_sheet._sheets[TAB_EXPENSES].updated_values.extend(
+        [
+            ["short"],
+            [
+                "20/05/2026",
+                "FT-BAD",
+                "",
+                "Bad Amount",
+                "Ristrutturazione",
+                "50",
+                "Pagata",
+                "",
+                "",
+                "abc",
+            ],
+            [
+                "20/05/2026",
+                "FT-NEW",
+                "Nuovo Fornitore",
+                "Nuova Spesa",
+                "Ristrutturazione",
+                "50",
+                "Pagata",
+                "20/05/2026",
+                "Condivisa",
+                "Condivisa",
+                "450.00",
+            ],
+        ]
+    )
+    fake_sheet._sheets[TAB_DEADLINES].updated_values.extend(
+        [
+            ["short"],
+            ["01/07/2026", "Pratica Edilizia", "Pratica / Permesso", "", "Aperta", ""],
+            ["02/07/2026", "Inizio Lavori", "Lavori / Consegna", "", "Aperta", ""],
+            ["03/07/2026", "Varie", "Altro", "", "Aperta", ""],
+        ]
+    )
+
+    ok_imp, _ = import_from_google_sheets(client_factory=lambda _p: fake_client)
+    assert ok_imp is True
+    assert DeductionRate.objects.filter(year=2027, category=Expense.Category.MOBILI).exists()
+    assert Supplier.objects.filter(name="Nuovo Fornitore").exists()
+    assert not Expense.objects.filter(title="Bad Amount").exists()
+    assert Deadline.objects.get(title="Pratica Edilizia").category == Deadline.Category.PRATICA
+    assert Deadline.objects.get(title="Inizio Lavori").category == Deadline.Category.LAVORI
+    assert Deadline.objects.get(title="Varie").category == Deadline.Category.ALTRO
