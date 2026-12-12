@@ -14,6 +14,7 @@ def sync_status(request: HttpRequest) -> dict:
         and settings.GOOGLE_CREDENTIALS_PATH.exists()
     )
     return {
+        "app_version": settings.APP_VERSION,
         "google_sync_configured": configured,
         "google_sync_pending": cfg.pending_sync if configured else False,
     }

@@ -26,6 +26,14 @@ def test_home_renders_dashboard_and_vendored_assets(client):
 
 
 @pytest.mark.django_db
+def test_base_footer_displays_version_and_project_info(client, settings):
+    content = client.get(reverse("home")).content.decode()
+    assert "https://github.com/applewebbo/renovault" in content
+    assert "Codice sorgente" in content
+    assert f"v{settings.APP_VERSION}" in content
+
+
+@pytest.mark.django_db
 def test_home_shows_last_5_documents_excluding_bonifici(client, settings, tmp_path):
     settings.MEDIA_ROOT = tmp_path
     for day in range(1, 7):
