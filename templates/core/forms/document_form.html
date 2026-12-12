@@ -1,7 +1,7 @@
 <div class="space-y-4" x-data="{ category: '{{ form.category.value|default:'preventivo' }}' }">
-  <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+  <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
     <div class="space-y-1 sm:col-span-2">
-      <label for="{{ form.title.id_for_label }}" class="text-xs uppercase tracking-wider text-base-content/70">
+      <label for="{{ form.title.id_for_label }}" class="block text-xs uppercase tracking-wider text-base-content/70">
         {{ form.title.label }}
       </label>
       {{ form.title }}
@@ -11,7 +11,7 @@
     </div>
 
     <div class="space-y-1">
-      <label for="{{ form.category.id_for_label }}" class="text-xs uppercase tracking-wider text-base-content/70">
+      <label for="{{ form.category.id_for_label }}" class="block text-xs uppercase tracking-wider text-base-content/70">
         {{ form.category.label }}
       </label>
       {{ form.category }}
@@ -21,7 +21,7 @@
     </div>
 
     <div class="space-y-1">
-      <label for="{{ form.document_date.id_for_label }}" class="text-xs uppercase tracking-wider text-base-content/70">
+      <label for="{{ form.document_date.id_for_label }}" class="block text-xs uppercase tracking-wider text-base-content/70">
         {{ form.document_date.label }}
       </label>
       {{ form.document_date }}
@@ -31,7 +31,7 @@
     </div>
 
     <div class="space-y-1 sm:col-span-2">
-      <label for="{{ form.file.id_for_label }}" class="text-xs uppercase tracking-wider text-base-content/70">
+      <label for="{{ form.file.id_for_label }}" class="block text-xs uppercase tracking-wider text-base-content/70">
         {{ form.file.label }}
       </label>
       {{ form.file }}
@@ -41,7 +41,7 @@
     </div>
 
     <div class="space-y-1 sm:col-span-2">
-      <label for="{{ form.notes.id_for_label }}" class="text-xs uppercase tracking-wider text-base-content/70">
+      <label for="{{ form.notes.id_for_label }}" class="block text-xs uppercase tracking-wider text-base-content/70">
         {{ form.notes.label }}
       </label>
       {{ form.notes }}
