@@ -49,8 +49,117 @@
     </div>
   </header>
 
+  <div
+    id="sync-status-banner"
+    x-data="syncStatusBanner({
+      syncConfigured: {{ google_sync_configured|yesno:'true,false' }},
+      pendingSync: {{ google_sync_pending|yesno:'true,false' }},
+      statusUrl: '{% url 'google_sync_status' %}',
+      flushUrl: '{% url 'google_sync_flush' %}',
+      csrfToken: '{{ csrf_token }}'
+    })"
+    x-cloak
+  >
+    <div :class="!isOnline ? 'border-b border-warning/40 bg-warning/10' : 'hidden'">
+      <div class="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-6 py-2.5 text-xs sm:px-10">
+        <div class="flex items-center gap-2 text-base-content">
+          <i class="ph-bold ph-wifi-slash text-base text-warning shrink-0" aria-hidden="true"></i>
+          <span>
+            <strong>Sei offline</strong> — puoi continuare a lavorare normalmente.
+            <span x-show="syncConfigured">Il sync con Google Sheets riprenderà automaticamente al ripristino della connessione.</span>
+          </span>
+        </div>
+      </div>
+    </div>
+
+    <div :class="(isOnline && syncConfigured && (pendingSync || syncing)) ? 'border-b border-info/30 bg-info/10' : 'hidden'">
+      <div class="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-6 py-2.5 text-xs sm:px-10">
+        <div class="flex items-center gap-2 text-base-content">
+          <span :class="syncing ? 'loading loading-spinner loading-xs text-primary shrink-0' : 'hidden'"></span>
+          <i :class="!syncing ? 'ph-bold ph-cloud-arrow-up text-base text-info shrink-0' : 'hidden'" aria-hidden="true"></i>
+          <span x-text="syncing ? 'Sincronizzazione con Google Sheets in corso...' : 'Modifiche locali in attesa di sincronizzazione con Google Sheets.'"></span>
+        </div>
+        <button
+          type="button"
+          class="btn btn-xs btn-primary"
+          :class="syncing ? 'hidden' : ''"
+          @click="flushSync()"
+        >
+          Sincronizza ora
+        </button>
+      </div>
+    </div>
+  </div>
+
   <main class="mx-auto max-w-5xl px-6 py-14 sm:px-10 sm:py-20">
     {% block content %}{% endblock %}
   </main>
+
+  <script>
+  document.addEventListener('alpine:init', () => {
+    Alpine.data('syncStatusBanner', (config) => ({
+      isOnline: navigator.onLine,
+      syncConfigured: config.syncConfigured,
+      pendingSync: config.pendingSync,
+      syncing: false,
+      pollTimer: null,
+      init() {
+        window.addEventListener('online', () => {
+          this.isOnline = true;
+          if (this.syncConfigured && this.pendingSync) {
+            this.flushSync();
+          } else if (this.syncConfigured) {
+            this.checkStatus();
+          }
+        });
+        window.addEventListener('offline', () => {
+          this.isOnline = false;
+        });
+        document.body.addEventListener('htmx:afterSettle', () => {
+          if (!this.syncConfigured) return;
+          clearTimeout(this.pollTimer);
+          this.pollTimer = setTimeout(() => this.checkStatus(), 1800);
+        });
+        if (this.isOnline && this.syncConfigured && this.pendingSync) {
+          this.flushSync();
+        }
+      },
+      async checkStatus() {
+        if (!this.isOnline) return;
+        try {
+          const res = await fetch(config.statusUrl, { headers: { Accept: 'application/json' } });
+          if (res.ok) {
+            const data = await res.json();
+            this.syncConfigured = data.sync_configured;
+            this.pendingSync = data.pending_sync;
+          }
+        } catch (_err) {
+          // Ignore transient network errors
+        }
+      },
+      async flushSync() {
+        if (this.syncing || !this.isOnline) return;
+        this.syncing = true;
+        try {
+          const res = await fetch(config.flushUrl, {
+            method: 'POST',
+            headers: {
+              'X-CSRFToken': config.csrfToken,
+              Accept: 'application/json',
+            },
+          });
+          if (res.ok) {
+            const data = await res.json();
+            this.pendingSync = data.pending_sync;
+          }
+        } catch (_err) {
+          this.isOnline = navigator.onLine;
+        } finally {
+          this.syncing = false;
+        }
+      },
+    }));
+  });
+  </script>
 </body>
 </html>

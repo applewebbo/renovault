@@ -3,7 +3,7 @@ from datetime import date
 from django.conf import settings
 from django.db import transaction
 from django.db.models import Count, ProtectedError
-from django.http import HttpRequest, HttpResponse
+from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
@@ -401,6 +401,40 @@ def google_import_now(request: HttpRequest) -> HttpResponse:
     """Import data from an existing Google Sheet into the local SQLite database."""
     ok, msg = import_from_google_sheets()
     return _render_settings(request, error_message="" if ok else msg)
+
+
+@require_GET
+def google_sync_status(request: HttpRequest) -> JsonResponse:
+    """Return current Google Sheets sync configuration and pending status."""
+    cfg = GoogleSyncSettings.get_solo()
+    configured = bool(
+        cfg.auto_sync
+        and extract_spreadsheet_id(cfg.spreadsheet_id)
+        and settings.GOOGLE_CREDENTIALS_PATH.exists()
+    )
+    return JsonResponse(
+        {
+            "sync_configured": configured,
+            "pending_sync": cfg.pending_sync if configured else False,
+            "last_status": cfg.last_status,
+            "last_synced_at": cfg.last_synced_at.isoformat() if cfg.last_synced_at else None,
+        }
+    )
+
+
+@require_POST
+def google_sync_flush(request: HttpRequest) -> JsonResponse:
+    """Force an immediate Google Sheets sync and return JSON status for the banner."""
+    ok, msg = sync_to_google_sheets(force=True)
+    cfg = GoogleSyncSettings.get_solo()
+    return JsonResponse(
+        {
+            "ok": ok,
+            "status": msg,
+            "pending_sync": cfg.pending_sync,
+            "last_synced_at": cfg.last_synced_at.isoformat() if cfg.last_synced_at else None,
+        }
+    )
 
 
 def _deadlines_context(*, deadline_form: DeadlineForm | None = None) -> dict:

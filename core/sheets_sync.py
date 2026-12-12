@@ -1,5 +1,6 @@
 import json
 import re
+import threading
 from collections.abc import Callable
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
@@ -7,14 +8,13 @@ from typing import Any
 
 import gspread
 from django.conf import settings
-from django.db import transaction
+from django.db import close_old_connections, transaction
 from django.utils import timezone
 
 from core.models import (
     Account,
     Deadline,
     DeductionRate,
-    Document,
     Expense,
     GoogleSyncSettings,
     Person,
@@ -25,10 +25,11 @@ from core.services import calculate_expenses_summary, suggest_deduction_rate
 TAB_SUMMARY = "📊 Riepilogo"
 TAB_EXPENSES = "💶 Spese"
 TAB_DEADLINES = "📅 Scadenze"
-TAB_DOCUMENTS = "📁 Documenti"
 TAB_CONFIG = "⚙️ Configurazione"
 
-TAB_ORDER = [TAB_SUMMARY, TAB_EXPENSES, TAB_DEADLINES, TAB_DOCUMENTS, TAB_CONFIG]
+TAB_ORDER = [TAB_SUMMARY, TAB_EXPENSES, TAB_DEADLINES, TAB_CONFIG]
+
+_sync_lock = threading.Lock()
 
 _SHEET_URL_RE = re.compile(r"/spreadsheets/d/([a-zA-Z0-9-_]+)")
 
@@ -62,7 +63,7 @@ def get_service_account_email() -> str:
 
 
 def build_sheets_payload() -> dict[str, list[list[Any]]]:
-    """Build tabular data for all 5 Google Sheets tabs."""
+    """Build tabular data for all 4 Google Sheets tabs."""
     summary = calculate_expenses_summary()
     expenses = list(
         Expense.objects.select_related(
@@ -71,7 +72,6 @@ def build_sheets_payload() -> dict[str, list[list[Any]]]:
     )
     rates_map = {(r.year, r.category): r.rate for r in DeductionRate.objects.all()}
     deadlines = list(Deadline.objects.all())
-    documents = list(Document.objects.all())
     people = list(Person.objects.all())
     accounts = list(Account.objects.all())
     suppliers = list(Supplier.objects.all())
@@ -190,20 +190,7 @@ def build_sheets_payload() -> dict[str, list[list[Any]]]:
             ]
         )
 
-    # 4. Documenti tab
-    document_rows: list[list[Any]] = [["Data", "Titolo", "Categoria", "Nome file", "Note"]]
-    for doc in documents:
-        document_rows.append(
-            [
-                doc.document_date.strftime("%d/%m/%Y"),
-                doc.title,
-                doc.get_category_display(),
-                doc.filename,
-                doc.notes,
-            ]
-        )
-
-    # 5. Configurazione tab
+    # 4. Configurazione tab
     config_rows: list[list[Any]] = [["Sezione", "Nome / Anno", "Dettaglio 1", "Dettaglio 2"]]
     for p in people:
         config_rows.append(["Persona", p.name, "", ""])
@@ -220,7 +207,6 @@ def build_sheets_payload() -> dict[str, list[list[Any]]]:
         TAB_SUMMARY: summary_rows,
         TAB_EXPENSES: expense_rows,
         TAB_DEADLINES: deadline_rows,
-        TAB_DOCUMENTS: document_rows,
         TAB_CONFIG: config_rows,
     }
 
@@ -278,7 +264,6 @@ def _build_formatting_requests(
         TAB_SUMMARY: _SLATE_BLUE,
         TAB_EXPENSES: _TERRACOTTA,
         TAB_DEADLINES: {"red": 0.72, "green": 0.55, "blue": 0.18},
-        TAB_DOCUMENTS: {"red": 0.32, "green": 0.42, "blue": 0.36},
         TAB_CONFIG: {"red": 0.38, "green": 0.38, "blue": 0.38},
     }
 
@@ -391,8 +376,8 @@ def _build_formatting_requests(
         ]
     )
 
-    # Header + alternating colors + currency on Spese, Scadenze, Documenti, Config
-    for tab in [TAB_EXPENSES, TAB_DEADLINES, TAB_DOCUMENTS, TAB_CONFIG]:
+    # Header + alternating colors + currency on Spese, Scadenze, Config
+    for tab in [TAB_EXPENSES, TAB_DEADLINES, TAB_CONFIG]:
         sid = sheet_ids[tab]
         rows = payload[tab]
         cols = len(rows[0])
@@ -462,44 +447,80 @@ def sync_to_google_sheets(
     if not creds_path.exists():
         return False, "File JSON del Service Account non caricato."
 
+    with _sync_lock:
+        try:
+            factory = client_factory or _open_gspread_client
+            gc = factory(str(creds_path))
+            spreadsheet = gc.open_by_key(sheet_id)
+            existing = {ws.title: ws for ws in spreadsheet.worksheets()}
+            payload = build_sheets_payload()
+
+            sheet_ids: dict[str, int] = {}
+            for title in TAB_ORDER:
+                ws = existing.get(title)
+                if ws is None:
+                    ws = spreadsheet.add_worksheet(title=title, rows=200, cols=12)
+                ws.clear()
+                ws.update(payload[title], range_name="A1", value_input_option="USER_ENTERED")
+                sheet_ids[title] = ws.id
+
+            # Remove default/obsolete worksheets if present
+            for obsolete_name in ("Sheet1", "Foglio1", "📁 Documenti"):
+                if obsolete_name in existing and obsolete_name not in sheet_ids:
+                    spreadsheet.del_worksheet(existing[obsolete_name])
+
+            spreadsheet.batch_update({"requests": _build_formatting_requests(sheet_ids, payload)})
+
+            cfg.last_synced_at = timezone.now()
+            cfg.last_status = "Sincronizzato con successo"
+            cfg.pending_sync = False
+            cfg.save(update_fields=["last_synced_at", "last_status", "pending_sync"])
+            return True, cfg.last_status
+        except Exception as exc:  # pragma: no cover - network/API error fallback
+            cfg.last_status = f"Errore: {exc}"
+            cfg.pending_sync = True
+            cfg.save(update_fields=["last_status", "pending_sync"])
+            return False, cfg.last_status
+
+
+def _run_background_sync() -> None:  # pragma: no cover - background thread runner
+    close_old_connections()
     try:
-        factory = client_factory or _open_gspread_client
-        gc = factory(str(creds_path))
-        spreadsheet = gc.open_by_key(sheet_id)
-        existing = {ws.title: ws for ws in spreadsheet.worksheets()}
-        payload = build_sheets_payload()
-
-        sheet_ids: dict[str, int] = {}
-        for title in TAB_ORDER:
-            ws = existing.get(title)
-            if ws is None:
-                ws = spreadsheet.add_worksheet(title=title, rows=200, cols=12)
-            ws.clear()
-            ws.update(payload[title], range_name="A1", value_input_option="USER_ENTERED")
-            sheet_ids[title] = ws.id
-
-        # Remove default Sheet1/Foglio1 if present and empty
-        for default_name in ("Sheet1", "Foglio1"):
-            if default_name in existing and default_name not in sheet_ids:
-                spreadsheet.del_worksheet(existing[default_name])
-
-        spreadsheet.batch_update({"requests": _build_formatting_requests(sheet_ids, payload)})
-
-        cfg.last_synced_at = timezone.now()
-        cfg.last_status = "Sincronizzato con successo"
-        cfg.save(update_fields=["last_synced_at", "last_status"])
-        return True, cfg.last_status
-    except Exception as exc:  # pragma: no cover - network/API error fallback
-        cfg.last_status = f"Errore: {exc}"
-        cfg.save(update_fields=["last_status"])
-        return False, cfg.last_status
+        sync_to_google_sheets(force=False)
+    finally:
+        close_old_connections()
 
 
 def sync_if_enabled() -> None:
-    """Trigger non-blocking/safe auto-sync if configured."""
+    """Trigger non-blocking/safe auto-sync if configured, persisting pending state."""
     cfg = GoogleSyncSettings.get_solo()
-    if cfg.auto_sync and cfg.spreadsheet_id and settings.GOOGLE_CREDENTIALS_PATH.exists():
-        sync_to_google_sheets(force=False)
+    if (
+        cfg.auto_sync
+        and extract_spreadsheet_id(cfg.spreadsheet_id)
+        and settings.GOOGLE_CREDENTIALS_PATH.exists()
+    ):
+        cfg.pending_sync = True
+        cfg.save(update_fields=["pending_sync"])
+        if getattr(settings, "GOOGLE_SYNC_ASYNC", True):  # pragma: no cover - async thread
+            transaction.on_commit(
+                lambda: threading.Thread(target=_run_background_sync, daemon=True).start()
+            )
+        else:
+            sync_to_google_sheets(force=False)
+
+
+def flush_pending_sync(*, client_factory: Callable[[str], Any] | None = None) -> bool:
+    """Sync pending local changes if auto_sync is configured and pending_sync is True."""
+    cfg = GoogleSyncSettings.get_solo()
+    if (
+        not cfg.pending_sync
+        or not cfg.auto_sync
+        or not extract_spreadsheet_id(cfg.spreadsheet_id)
+        or not settings.GOOGLE_CREDENTIALS_PATH.exists()
+    ):
+        return False
+    ok, _ = sync_to_google_sheets(force=False, client_factory=client_factory)
+    return ok
 
 
 def _parse_sheet_date(raw: str) -> date | None:

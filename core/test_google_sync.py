@@ -10,12 +10,13 @@ from core.models import Account, Deadline, Document, Expense, GoogleSyncSettings
 from core.sheets_sync import (
     TAB_CONFIG,
     TAB_DEADLINES,
-    TAB_DOCUMENTS,
     TAB_EXPENSES,
     TAB_SUMMARY,
     build_sheets_payload,
     extract_spreadsheet_id,
+    flush_pending_sync,
     import_from_google_sheets,
+    sync_if_enabled,
     sync_to_google_sheets,
 )
 
@@ -64,13 +65,11 @@ def test_build_sheets_payload_contains_all_tabs():
         TAB_SUMMARY,
         TAB_EXPENSES,
         TAB_DEADLINES,
-        TAB_DOCUMENTS,
         TAB_CONFIG,
     }
     assert "Detratta da" in payload[TAB_EXPENSES][0]
     assert any("Demolizione" in row for row in payload[TAB_EXPENSES])
     assert any("Saldo lavori" in row for row in payload[TAB_DEADLINES])
-    assert any("CILA" in row for row in payload[TAB_DOCUMENTS])
     assert any("Giulia" in row for row in payload[TAB_CONFIG])
     assert any("Condiviso" in row for row in payload[TAB_CONFIG])
     assert not any("50/50" in row for row in payload[TAB_CONFIG])
@@ -320,3 +319,64 @@ def test_import_from_google_sheets_populates_empty_database(client, settings, tm
     # Endpoint test
     res_btn = client.post(reverse("google_import_now"), HTTP_HX_REQUEST="true")
     assert res_btn.status_code == 200
+
+
+@pytest.mark.django_db
+def test_offline_pending_sync_status_and_flush_endpoints(client, settings, tmp_path):
+    creds_path = tmp_path / "creds.json"
+    creds_path.write_text(json.dumps({"type": "service_account", "client_email": "a@b.com"}))
+    settings.GOOGLE_CREDENTIALS_PATH = creds_path
+    settings.GOOGLE_SYNC_ASYNC = False
+
+    cfg = GoogleSyncSettings.get_solo()
+    cfg.spreadsheet_id = "SHEET_OFFLINE"
+    cfg.auto_sync = True
+    cfg.save()
+    assert cfg.pending_sync is False
+
+    # Failed sync (offline) keeps pending_sync=True
+    def failing_client(_path):
+        raise OSError("Network unreachable")
+
+    ok_fail, msg_fail = sync_to_google_sheets(force=True, client_factory=failing_client)
+    assert ok_fail is False
+    assert "Errore:" in msg_fail
+    cfg.refresh_from_db()
+    assert cfg.pending_sync is True
+
+    # Banner & status endpoint reflect pending_sync=True
+    home_html = client.get(reverse("home")).content.decode()
+    assert 'id="sync-status-banner"' in home_html
+    assert "syncStatusBanner" in home_html
+
+    res_status = client.get(reverse("google_sync_status"))
+    assert res_status.status_code == 200
+    status_data = res_status.json()
+    assert status_data["sync_configured"] is True
+    assert status_data["pending_sync"] is True
+
+    # flush_pending_sync clears pending_sync on success
+    fake_sheet = FakeSpreadsheet()
+    fake_client = FakeGspreadClient(fake_sheet)
+    flushed = flush_pending_sync(client_factory=lambda _p: fake_client)
+    assert flushed is True
+    cfg.refresh_from_db()
+    assert cfg.pending_sync is False
+
+    # When not pending, flush_pending_sync is a no-op
+    assert flush_pending_sync(client_factory=lambda _p: fake_client) is False
+
+    # Manual flush endpoint
+    cfg.pending_sync = True
+    cfg.save(update_fields=["pending_sync"])
+    res_flush = client.post(reverse("google_sync_flush"))
+    assert res_flush.status_code == 200
+    flush_data = res_flush.json()
+    assert flush_data["pending_sync"] is True or flush_data["ok"] is False
+
+    # sync_if_enabled marks pending_sync=True
+    cfg.pending_sync = False
+    cfg.save(update_fields=["pending_sync"])
+    sync_if_enabled()
+    cfg.refresh_from_db()
+    assert cfg.pending_sync is True

@@ -187,6 +187,7 @@ class GoogleSyncSettings(models.Model):
 
     spreadsheet_id = models.CharField("ID o URL Google Sheet", max_length=255, blank=True)
     auto_sync = models.BooleanField("Sincronizzazione automatica", default=True)
+    pending_sync = models.BooleanField("Sincronizzazione in sospeso", default=False)
     last_synced_at = models.DateTimeField("Ultima sincronizzazione", null=True, blank=True)
     last_status = models.CharField("Stato", max_length=255, blank=True)
 
