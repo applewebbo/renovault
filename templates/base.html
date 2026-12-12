@@ -8,6 +8,7 @@
   {% tailwind_css %}
   <link rel="stylesheet" href="{% static 'icons/phosphor/bold/style.css' %}" />
   {% htmx_script %}
+  <script defer src="{% static 'vendor/js/chart.umd.min.js' %}"></script>
   <script defer src="{% static 'vendor/js/alpine.min.js' %}"></script>
 </head>
 <body class="min-h-screen bg-base-200 text-base-content architectural-sheet antialiased" hx-headers='{"x-csrftoken": "{{ csrf_token }}"}' hx-indicator="#global-htmx-indicator">

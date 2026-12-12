@@ -346,6 +346,12 @@ def test_supplier_breakdown_and_expenses_pie_chart(client):
     assert "ph-armchair" in page_html
     assert 'id="pay-expense-modal"' in page_html
     assert "Segna pagata" not in page_html
+    assert "chart.umd.min.js" in page_html
+    assert 'id="expenses-chart-data"' in page_html
+    assert 'x-ref="canvas"' in page_html
+    assert 'viewBox="0 0 42 42"' not in page_html
+    assert updated_summary["chart_data"]["supplier"]
+    assert updated_summary["chart_data"]["payer"]
 
 
 @pytest.mark.django_db

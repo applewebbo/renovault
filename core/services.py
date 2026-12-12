@@ -248,6 +248,20 @@ def _compute_cost_breakdown(
     return breakdown
 
 
+def _to_chart_payload(items: list[dict]) -> list[dict]:
+    """Convert breakdown entries to JSON-serializable dicts for Chart.js."""
+    return [
+        {
+            "name": item["name"],
+            "amount": float(item["amount"]),
+            "count": item["count"],
+            "pct": item["pct_display"],
+            "color": item["color"],
+        }
+        for item in items
+    ]
+
+
 def _compute_category_person_shares(
     refund_by_person: dict[int, Decimal], people: list[Person]
 ) -> list[dict]:
@@ -338,4 +352,8 @@ def calculate_expenses_summary() -> dict:
         "max_annual_refund": max_annual_refund,
         "supplier_breakdown": supplier_breakdown,
         "payer_breakdown": payer_breakdown,
+        "chart_data": {
+            "supplier": _to_chart_payload(supplier_breakdown),
+            "payer": _to_chart_payload(payer_breakdown),
+        },
     }

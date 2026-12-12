@@ -18,30 +18,110 @@
 
 <script>
 document.addEventListener('alpine:init', () => {
-  Alpine.data('supplierPieChart', () => ({
-    mode: 'supplier',
-    activeIndex: null,
-    activeName: '',
-    activeAmount: '',
-    activePct: '',
-    activeCount: '',
-    activeColor: '',
-    setMode(newMode) {
-      this.mode = newMode;
-      this.activeIndex = null;
-    },
-    selectSlice(index, name, amount, pct, count, color) {
-      this.activeIndex = index;
-      this.activeName = name;
-      this.activeAmount = amount;
-      this.activePct = pct;
-      this.activeCount = count;
-      this.activeColor = color;
-    },
-    clearSlice() {
-      this.activeIndex = null;
-    }
-  }));
+  Alpine.data('supplierPieChart', () => {
+    let chart = null;
+
+    return {
+      mode: 'supplier',
+      activeIndex: null,
+      payload: { supplier: [], payer: [] },
+      init() {
+        const dataEl = this.$el.querySelector('#expenses-chart-data');
+        if (dataEl) {
+          this.payload = JSON.parse(dataEl.textContent);
+        }
+        this.$nextTick(() => this.renderChart());
+      },
+      destroy() {
+        if (chart) {
+          chart.destroy();
+          chart = null;
+        }
+      },
+      currentItems() {
+        return this.payload[this.mode] || [];
+      },
+      renderChart() {
+        const canvas = this.$refs.canvas;
+        const items = this.currentItems();
+        if (!canvas || !items.length || typeof Chart === 'undefined') {
+          return;
+        }
+        if (chart) {
+          chart.destroy();
+        }
+        chart = new Chart(canvas, {
+          type: 'doughnut',
+          data: {
+            labels: items.map((i) => i.name),
+            datasets: [
+              {
+                data: items.map((i) => i.amount),
+                backgroundColor: items.map((i) => i.color),
+                borderColor: '#ffffff',
+                borderWidth: 2,
+                hoverOffset: 10,
+              },
+            ],
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: true,
+            cutout: '56%',
+            layout: { padding: 10 },
+            animation: { duration: 350 },
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                backgroundColor: 'rgba(28, 25, 23, 0.92)',
+                padding: 10,
+                cornerRadius: 4,
+                callbacks: {
+                  label: (ctx) => {
+                    const item = this.currentItems()[ctx.dataIndex];
+                    if (!item) return '';
+                    return ` ${item.amount.toFixed(2)} € (${item.pct.toFixed(1)}%)`;
+                  },
+                },
+              },
+            },
+            onHover: (_event, elements) => {
+              this.activeIndex = elements.length ? elements[0].index : null;
+            },
+          },
+        });
+      },
+      setMode(newMode) {
+        this.mode = newMode;
+        this.activeIndex = null;
+        if (!chart) {
+          this.$nextTick(() => this.renderChart());
+          return;
+        }
+        const items = this.currentItems();
+        chart.data.labels = items.map((i) => i.name);
+        chart.data.datasets[0].data = items.map((i) => i.amount);
+        chart.data.datasets[0].backgroundColor = items.map((i) => i.color);
+        chart.setActiveElements([]);
+        chart.tooltip.setActiveElements([], { x: 0, y: 0 });
+        chart.update();
+      },
+      highlightSlice(index) {
+        this.activeIndex = index;
+        if (!chart) return;
+        chart.setActiveElements([{ datasetIndex: 0, index }]);
+        chart.tooltip.setActiveElements([{ datasetIndex: 0, index }], { x: 0, y: 0 });
+        chart.update();
+      },
+      clearSlice() {
+        this.activeIndex = null;
+        if (!chart) return;
+        chart.setActiveElements([]);
+        chart.tooltip.setActiveElements([], { x: 0, y: 0 });
+        chart.update();
+      },
+    };
+  });
 
   Alpine.data('expenseFilter', () => ({
     category: 'all',

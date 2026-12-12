@@ -383,57 +383,29 @@
     </div>
 
     {% if summary.supplier_breakdown %}
-      <div x-show="mode === 'supplier'" class="grid grid-cols-1 items-center gap-8 lg:grid-cols-12">
+      {{ summary.chart_data|json_script:"expenses-chart-data" }}
+      <div class="grid grid-cols-1 items-center gap-8 lg:grid-cols-12">
         <div class="flex flex-col items-center justify-center lg:col-span-5">
-          <svg viewBox="0 0 42 42" class="size-56 sm:size-64" role="img" aria-label="Grafico a torta dei costi per fornitore">
-            <circle cx="21" cy="21" r="15.91549430918954" fill="transparent" class="stroke-base-200" stroke-width="31.8309886" />
-            {% for item in summary.supplier_breakdown %}
-              <circle
-                cx="21"
-                cy="21"
-                r="15.91549430918954"
-                fill="transparent"
-                stroke="{{ item.color }}"
-                stroke-width="31.8309886"
-                stroke-dasharray="{{ item.dash_array }}"
-                stroke-dashoffset="{{ item.dash_offset }}"
-                class="cursor-pointer transition-opacity duration-150"
-                :class="activeIndex !== null && activeIndex !== {{ forloop.counter0 }} ? 'opacity-35' : 'opacity-100'"
-                @mouseenter="selectSlice({{ forloop.counter0 }}, '{{ item.name|escapejs }}', '{{ item.amount|floatformat:2 }}', '{{ item.pct_display|floatformat:1 }}', '{{ item.count }}', '{{ item.color }}')"
-                @mouseleave="clearSlice()"
-              />
-            {% endfor %}
-          </svg>
+          <div class="relative size-60 sm:size-68">
+            <canvas
+              x-ref="canvas"
+              role="img"
+              :aria-label="mode === 'supplier' ? 'Grafico a torta dei costi per fornitore' : 'Grafico a torta dei costi per chi ha pagato'"
+            ></canvas>
+          </div>
         </div>
 
         <div class="space-y-4 lg:col-span-7">
-          <div class="min-h-6 text-sm">
-            <template x-if="activeIndex !== null">
-              <div class="flex flex-wrap items-center gap-x-5 gap-y-1 text-base-content/80 tabular-nums">
-                <span class="inline-flex items-center gap-2 font-display font-bold">
-                  <span class="inline-block size-3" :style="`background-color: ${activeColor}`"></span>
-                  <span x-text="activeName"></span>
-                </span>
-                <span>Importo: <strong x-text="activeAmount + ' €'"></strong></span>
-                <span>Quota: <strong x-text="activePct + '%'"></strong></span>
-                <span class="text-base-content/60" x-text="activeCount + (activeCount === '1' ? ' fattura' : ' fatture')"></span>
-              </div>
-            </template>
-            <template x-if="activeIndex === null">
-              <p class="text-base-content/60">Passa su una fetta o su un fornitore per evidenziare il dettaglio.</p>
-            </template>
-          </div>
-
-          <ul class="divide-y divide-base-300/70 border border-base-300">
+          <ul x-show="mode === 'supplier'" class="divide-y divide-base-300/70 border border-base-300">
             {% for item in summary.supplier_breakdown %}
               <li
                 class="flex items-center justify-between gap-4 px-4 py-3 text-sm cursor-pointer transition-colors duration-150"
                 :class="activeIndex === {{ forloop.counter0 }} ? 'bg-base-200/70' : 'hover:bg-base-200/40'"
-                @mouseenter="selectSlice({{ forloop.counter0 }}, '{{ item.name|escapejs }}', '{{ item.amount|floatformat:2 }}', '{{ item.pct_display|floatformat:1 }}', '{{ item.count }}', '{{ item.color }}')"
+                @mouseenter="highlightSlice({{ forloop.counter0 }})"
                 @mouseleave="clearSlice()"
               >
                 <div class="flex items-center gap-3 min-w-0">
-                  <span class="inline-block size-3 shrink-0" style="background-color: {{ item.color }};"></span>
+                  <span class="inline-block size-3 shrink-0 rounded-xs" style="background-color: {{ item.color }};"></span>
                   <div class="min-w-0">
                     <div class="font-medium truncate">{{ item.name }}</div>
                     <div class="text-xs text-base-content/60 tabular-nums">
@@ -448,60 +420,17 @@
               </li>
             {% endfor %}
           </ul>
-        </div>
-      </div>
 
-      <div x-show="mode === 'payer'" x-cloak class="grid grid-cols-1 items-center gap-8 lg:grid-cols-12">
-        <div class="flex flex-col items-center justify-center lg:col-span-5">
-          <svg viewBox="0 0 42 42" class="size-56 sm:size-64" role="img" aria-label="Grafico a torta dei costi per chi ha pagato">
-            <circle cx="21" cy="21" r="15.91549430918954" fill="transparent" class="stroke-base-200" stroke-width="31.8309886" />
-            {% for item in summary.payer_breakdown %}
-              <circle
-                cx="21"
-                cy="21"
-                r="15.91549430918954"
-                fill="transparent"
-                stroke="{{ item.color }}"
-                stroke-width="31.8309886"
-                stroke-dasharray="{{ item.dash_array }}"
-                stroke-dashoffset="{{ item.dash_offset }}"
-                class="cursor-pointer transition-opacity duration-150"
-                :class="activeIndex !== null && activeIndex !== {{ forloop.counter0 }} ? 'opacity-35' : 'opacity-100'"
-                @mouseenter="selectSlice({{ forloop.counter0 }}, '{{ item.name|escapejs }}', '{{ item.amount|floatformat:2 }}', '{{ item.pct_display|floatformat:1 }}', '{{ item.count }}', '{{ item.color }}')"
-                @mouseleave="clearSlice()"
-              />
-            {% endfor %}
-          </svg>
-        </div>
-
-        <div class="space-y-4 lg:col-span-7">
-          <div class="min-h-6 text-sm">
-            <template x-if="activeIndex !== null">
-              <div class="flex flex-wrap items-center gap-x-5 gap-y-1 text-base-content/80 tabular-nums">
-                <span class="inline-flex items-center gap-2 font-display font-bold">
-                  <span class="inline-block size-3" :style="`background-color: ${activeColor}`"></span>
-                  <span x-text="activeName"></span>
-                </span>
-                <span>Importo: <strong x-text="activeAmount + ' €'"></strong></span>
-                <span>Quota: <strong x-text="activePct + '%'"></strong></span>
-                <span class="text-base-content/60" x-text="activeCount + (activeCount === '1' ? ' fattura' : ' fatture')"></span>
-              </div>
-            </template>
-            <template x-if="activeIndex === null">
-              <p class="text-base-content/60">Passa su una fetta o su un soggetto per evidenziare il dettaglio.</p>
-            </template>
-          </div>
-
-          <ul class="divide-y divide-base-300/70 border border-base-300">
+          <ul x-show="mode === 'payer'" x-cloak class="divide-y divide-base-300/70 border border-base-300">
             {% for item in summary.payer_breakdown %}
               <li
                 class="flex items-center justify-between gap-4 px-4 py-3 text-sm cursor-pointer transition-colors duration-150"
                 :class="activeIndex === {{ forloop.counter0 }} ? 'bg-base-200/70' : 'hover:bg-base-200/40'"
-                @mouseenter="selectSlice({{ forloop.counter0 }}, '{{ item.name|escapejs }}', '{{ item.amount|floatformat:2 }}', '{{ item.pct_display|floatformat:1 }}', '{{ item.count }}', '{{ item.color }}')"
+                @mouseenter="highlightSlice({{ forloop.counter0 }})"
                 @mouseleave="clearSlice()"
               >
                 <div class="flex items-center gap-3 min-w-0">
-                  <span class="inline-block size-3 shrink-0" style="background-color: {{ item.color }};"></span>
+                  <span class="inline-block size-3 shrink-0 rounded-xs" style="background-color: {{ item.color }};"></span>
                   <div class="min-w-0">
                     <div class="font-medium truncate">{{ item.name }}</div>
                     <div class="text-xs text-base-content/60 tabular-nums">
