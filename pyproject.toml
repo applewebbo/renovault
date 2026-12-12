@@ -17,6 +17,7 @@ dev = [
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
     "pytest-django>=4.14.0",
+    "pytest-playwright>=0.10.0",
     "ruff>=0.17.6",
     "time-machine>=3.6.0",
 ]
@@ -24,7 +25,10 @@ dev = [
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "core.settings"
 python_files = ["test_*.py", "*_test.py"]
-addopts = "--strict-markers --cov=. --cov-report=term-missing"
+markers = [
+    "e2e: End-to-end Playwright browser tests (run only during release validation)",
+]
+addopts = '--strict-markers -m "not e2e" --cov=. --cov-report=term-missing'
 
 [tool.coverage.run]
 source = ["."]
@@ -34,6 +38,7 @@ omit = [
     "core/wsgi.py",
     "*/migrations/*",
     "*/tests/*",
+    "tests/e2e/*",
     ".venv/*",
 ]
 

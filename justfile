@@ -17,6 +17,10 @@ default:
 ftest *args:
     uv run pytest {{args}}
 
+# Run release-only Playwright E2E smoke tests
+test-e2e *args:
+    DJANGO_ALLOW_ASYNC_UNSAFE=true uv run pytest tests/e2e -m e2e --no-cov -o "addopts=--strict-markers" --tb=short {{args}}
+
 # Run Ruff linter and formatter check
 lint:
     uv run ruff check .
