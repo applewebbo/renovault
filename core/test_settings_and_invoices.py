@@ -57,6 +57,39 @@ def test_settings_page_account_and_supplier_crud(client):
     assert "50/50" not in sup_html
     assert "Conto condiviso" in sup_html
     assert "ph-users" in sup_html
+    assert "bg-primary text-primary-content" in sup_html
+    assert "+ Aggiungi persona" in sup_html
+    assert "+ Aggiungi conto" in sup_html
+    assert 'id="person-create-modal"' in sup_html
+    assert 'id="person-delete-modal"' in sup_html
+    assert 'id="account-form-modal"' in sup_html
+    assert 'id="person-create-indicator"' in sup_html
+    assert 'id="person-delete-indicator"' in sup_html
+    assert 'id="account-modal-indicator"' in sup_html
+    assert "ph-pencil-simple" in sup_html
+    assert "ph-trash" in sup_html
+    assert "Gestisci / Rimuovi" not in sup_html
+
+    # Update account
+    res_acc_upd = client.post(
+        reverse("account_update", args=[acc.pk]),
+        data={"name": "Conto Sella", "iban": "IT00TEST", "is_joint": ""},
+        HTTP_HX_REQUEST="true",
+    )
+    assert res_acc_upd.status_code == 200
+    acc.refresh_from_db()
+    assert acc.name == "Conto Sella"
+    assert acc.iban == "IT00TEST"
+    assert acc.is_joint is False
+
+    res_acc_bad = client.post(
+        reverse("account_update", args=[acc.pk]),
+        data={"name": ""},
+        HTTP_HX_REQUEST="true",
+    )
+    assert res_acc_bad.status_code == 200
+    acc.refresh_from_db()
+    assert acc.name == "Conto Sella"
 
     # Delete supplier with no expenses
     res_del_sup = client.post(
@@ -106,6 +139,10 @@ def test_person_delete_with_transfer_or_cascade(client):
     )
 
     # Transfer Marco's expenses to Giulia, then delete Marco
+    settings_html = client.get(reverse("settings_page")).content.decode()
+    assert "1 spesa associata" in settings_html
+    assert "0 spese associate" in settings_html
+
     res_transfer = client.post(
         reverse("person_delete", args=[marco.pk]),
         data={"action": "transfer", "target_person": str(giulia.pk)},

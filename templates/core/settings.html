@@ -15,4 +15,60 @@
 
   {% include "core/partials/settings-workspace-partial.html" %}
 </div>
+
+<script>
+document.addEventListener('alpine:init', () => {
+  Alpine.data('settingsModals', () => ({
+    personDeleteName: '',
+    personDeleteId: null,
+    personDeleteAction: 'transfer',
+    accountModalTitle: 'Nuovo conto',
+    accountSubmitLabel: 'Aggiungi conto',
+    accountName: '',
+    accountIban: '',
+    accountIsJoint: true,
+    openPersonCreateModal() {
+      this.$refs.personCreateForm.reset();
+      this.$refs.personCreateModal.showModal();
+    },
+    openPersonDeleteModal(url, name, id) {
+      this.personDeleteName = name;
+      this.personDeleteId = id;
+      this.personDeleteAction = 'transfer';
+      this.$refs.personDeleteForm.setAttribute('hx-post', url);
+      htmx.process(this.$refs.personDeleteForm);
+      this.$nextTick(() => {
+        const select = this.$refs.targetPersonSelect;
+        if (select) {
+          const firstValid = Array.from(select.options).find((opt) => Number(opt.value) !== id);
+          if (firstValid) {
+            select.value = firstValid.value;
+          }
+        }
+      });
+      this.$refs.personDeleteModal.showModal();
+    },
+    openAccountCreateModal(url) {
+      this.accountModalTitle = 'Nuovo conto';
+      this.accountSubmitLabel = 'Aggiungi conto';
+      this.accountName = '';
+      this.accountIban = '';
+      this.accountIsJoint = true;
+      this.$refs.accountForm.setAttribute('hx-post', url);
+      htmx.process(this.$refs.accountForm);
+      this.$refs.accountModal.showModal();
+    },
+    openAccountEditModal(url, name, iban, isJoint) {
+      this.accountModalTitle = 'Modifica conto';
+      this.accountSubmitLabel = 'Salva modifiche';
+      this.accountName = name;
+      this.accountIban = iban;
+      this.accountIsJoint = isJoint;
+      this.$refs.accountForm.setAttribute('hx-post', url);
+      htmx.process(this.$refs.accountForm);
+      this.$refs.accountModal.showModal();
+    },
+  }));
+});
+</script>
 {% endblock %}

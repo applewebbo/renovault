@@ -24,6 +24,7 @@ urlpatterns = [
     path("impostazioni/persone/aggiungi/", views.person_create, name="person_create"),
     path("impostazioni/persone/<int:pk>/elimina/", views.person_delete, name="person_delete"),
     path("impostazioni/conti/aggiungi/", views.account_create, name="account_create"),
+    path("impostazioni/conti/<int:pk>/modifica/", views.account_update, name="account_update"),
     path("impostazioni/conti/<int:pk>/elimina/", views.account_delete, name="account_delete"),
     path("impostazioni/fornitori/aggiungi/", views.supplier_create, name="supplier_create"),
     path("impostazioni/fornitori/<int:pk>/elimina/", views.supplier_delete, name="supplier_delete"),

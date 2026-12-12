@@ -294,8 +294,21 @@ def account_create(request: HttpRequest) -> HttpResponse:
     form = AccountForm(request.POST)
     if form.is_valid():
         form.save()
+        sync_if_enabled()
         return _render_settings(request)
     return _render_settings(request, account_form=form)
+
+
+@require_POST
+def account_update(request: HttpRequest, pk: int) -> HttpResponse:
+    """Update an existing bank or payment account."""
+    account = get_object_or_404(Account, pk=pk)
+    form = AccountForm(request.POST, instance=account)
+    if form.is_valid():
+        form.save()
+        sync_if_enabled()
+        return _render_settings(request)
+    return _render_settings(request, error_message="Inserisci un nome valido per il conto.")
 
 
 @require_POST
