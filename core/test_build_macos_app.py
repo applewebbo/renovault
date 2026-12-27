@@ -1,0 +1,57 @@
+import plistlib
+import subprocess
+import zipfile
+from pathlib import Path
+
+from django.conf import settings
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+
+
+def test_build_macos_app_creates_valid_bundle_and_zip(tmp_path):
+    script = PROJECT_ROOT / "scripts" / "build_macos_app.sh"
+    assert script.is_file(), "scripts/build_macos_app.sh must exist"
+
+    out_dir = tmp_path / "dist"
+    result = subprocess.run(
+        ["bash", str(script), str(out_dir)],
+        cwd=PROJECT_ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, f"Build failed:\n{result.stdout}\n{result.stderr}"
+
+    app_dir = out_dir / "Renovault.app"
+    assert app_dir.is_dir()
+
+    plist_path = app_dir / "Contents" / "Info.plist"
+    assert plist_path.is_file()
+    with plist_path.open("rb") as fh:
+        plist = plistlib.load(fh)
+    assert plist["CFBundleName"] == "Renovault"
+    assert plist["CFBundleIdentifier"] == "com.webbo.renovault"
+    assert plist["CFBundleShortVersionString"] == settings.APP_VERSION
+    assert plist["CFBundleExecutable"] == "Renovault"
+
+    executable = app_dir / "Contents" / "MacOS" / "Renovault"
+    assert executable.is_file()
+    assert executable.stat().st_mode & 0o111
+
+    icon_file = app_dir / "Contents" / "Resources" / "AppIcon.icns"
+    assert icon_file.is_file()
+    assert icon_file.stat().st_size > 0
+
+    bundled_app = app_dir / "Contents" / "Resources" / "app"
+    assert (bundled_app / "desktop_app.py").is_file()
+    assert (bundled_app / "pyproject.toml").is_file()
+    assert (bundled_app / "uv.lock").is_file()
+    assert not (bundled_app / "db.sqlite3").exists()
+    assert not (bundled_app / "core" / "test_core.py").exists()
+
+    zip_path = out_dir / "Renovault-macOS.zip"
+    assert zip_path.is_file()
+    with zipfile.ZipFile(zip_path) as zf:
+        names = zf.namelist()
+    assert "Renovault.app/Contents/MacOS/Renovault" in names
+    assert "Renovault.app/Contents/Info.plist" in names

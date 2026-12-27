@@ -13,6 +13,11 @@ default:
 @desktop:
     uv run python desktop_app.py
 
+# Build macOS Renovault.app bundle and Renovault-macOS.zip
+[group('release')]
+@build-mac-app *args:
+    bash scripts/build_macos_app.sh {{args}}
+
 # Build Tailwind CSS once
 [group('development')]
 @tailwind-build:
