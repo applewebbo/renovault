@@ -8,6 +8,11 @@ default:
 @serve *args:
     DJANGO_DEBUG=True uv run python manage.py tailwind runserver {{args}}
 
+# Run Renovault in a native pywebview desktop window
+[group('development')]
+@desktop:
+    uv run python desktop_app.py
+
 # Build Tailwind CSS once
 [group('development')]
 @tailwind-build:

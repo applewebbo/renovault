@@ -10,6 +10,8 @@ dependencies = [
     "django-tailwind-cli>=4.10.1",
     "google-auth>=2.63.4",
     "gspread>=6.2.1",
+    "pywebview>=6.2.1",
+    "waitress>=3.0.2",
 ]
 
 [dependency-groups]
