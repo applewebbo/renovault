@@ -105,6 +105,29 @@ def build_wsgi_app():
     )
 
 
+def resolve_dock_icon_path() -> Path | None:
+    """Return the macOS AppIcon.icns path inside the enclosing .app bundle if present."""
+    bundle = os.environ.get("RENOVAULT_APP_BUNDLE", "").strip()
+    if not bundle:
+        return None
+    icon = Path(bundle) / "Contents" / "Resources" / "AppIcon.icns"
+    return icon if icon.is_file() else None
+
+
+def set_macos_dock_icon(icon_path: Path | None = None) -> None:
+    """Set the macOS Dock icon on the shared NSApplication instance."""
+    target = icon_path if icon_path is not None else resolve_dock_icon_path()
+    if target is None or not target.is_file():
+        return
+
+    import AppKit
+
+    app = AppKit.NSApplication.sharedApplication()
+    image = AppKit.NSImage.alloc().initWithContentsOfFile_(str(target))
+    if image is not None:
+        app.setApplicationIconImage_(image)
+
+
 def request_shutdown() -> None:
     """Close all active pywebview windows to terminate the desktop app cleanly."""
     for window in list(webview.windows):
@@ -151,6 +174,7 @@ def main() -> None:
         height=860,
         min_size=(900, 640),
     )
+    set_macos_dock_icon()
     webview.start()
 
 

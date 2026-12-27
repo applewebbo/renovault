@@ -177,3 +177,56 @@ def test_main_raises_when_server_times_out(tmp_path, monkeypatch):
 
     with pytest.raises(RuntimeError, match="failed to start"):
         desktop_app.main()
+
+
+def test_resolve_dock_icon_path(tmp_path, monkeypatch):
+    monkeypatch.delenv("RENOVAULT_APP_BUNDLE", raising=False)
+    assert desktop_app.resolve_dock_icon_path() is None
+
+    bundle = tmp_path / "Renovault.app"
+    icon = bundle / "Contents" / "Resources" / "AppIcon.icns"
+    icon.parent.mkdir(parents=True)
+    icon.write_bytes(b"icns")
+    monkeypatch.setenv("RENOVAULT_APP_BUNDLE", str(bundle))
+    assert desktop_app.resolve_dock_icon_path() == icon
+
+
+def test_set_macos_dock_icon_sets_nsapplication_image(tmp_path, monkeypatch):
+    import sys
+    import types
+
+    # No-op when no icon path
+    desktop_app.set_macos_dock_icon(tmp_path / "missing.icns")
+
+    icon = tmp_path / "AppIcon.icns"
+    icon.write_bytes(b"icns")
+
+    called = {}
+
+    class FakeApp:
+        def setApplicationIconImage_(self, img):
+            called["image"] = img
+
+    class FakeNSImageAlloc:
+        def initWithContentsOfFile_(self, path):
+            called["path"] = path
+            return "fake-nsimage"
+
+    class FakeNSImage:
+        @staticmethod
+        def alloc():
+            return FakeNSImageAlloc()
+
+    class FakeNSApplication:
+        @staticmethod
+        def sharedApplication():
+            return FakeApp()
+
+    fake_appkit = types.SimpleNamespace(
+        NSApplication=FakeNSApplication,
+        NSImage=FakeNSImage,
+    )
+    monkeypatch.setitem(sys.modules, "AppKit", fake_appkit)
+
+    desktop_app.set_macos_dock_icon(icon)
+    assert called == {"path": str(icon), "image": "fake-nsimage"}
