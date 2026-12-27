@@ -28,15 +28,14 @@ BUNDLED_APP_DIR="$RESOURCES_DIR/app"
 rm -rf "$APP_DIR" "$OUT_DIR/Renovault-macOS.zip"
 mkdir -p "$MACOS_DIR" "$BUNDLED_APP_DIR"
 
-# 1. Generate AppIcon.icns
+# 1. Generate AppIcon.icns from static/images/app-icon.png
 TMP_ICON_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_ICON_DIR"' EXIT
 
-BASE_PNG="$TMP_ICON_DIR/icon_1024.png"
+BASE_PNG="$PROJECT_ROOT/static/images/app-icon.png"
 ICONSET_DIR="$TMP_ICON_DIR/AppIcon.iconset"
 mkdir -p "$ICONSET_DIR"
 
-uv run python "$SCRIPT_DIR/generate_icon.py" "$BASE_PNG"
 for sz in 16 32 128 256 512; do
     sips -z "$sz" "$sz" "$BASE_PNG" --out "$ICONSET_DIR/icon_${sz}x${sz}.png" >/dev/null
     dbl=$((sz * 2))

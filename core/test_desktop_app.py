@@ -181,7 +181,9 @@ def test_main_raises_when_server_times_out(tmp_path, monkeypatch):
 
 def test_resolve_dock_icon_path(tmp_path, monkeypatch):
     monkeypatch.delenv("RENOVAULT_APP_BUNDLE", raising=False)
-    assert desktop_app.resolve_dock_icon_path() is None
+    fallback = desktop_app.resolve_dock_icon_path()
+    assert fallback is not None
+    assert fallback.name == "app-icon.png"
 
     bundle = tmp_path / "Renovault.app"
     icon = bundle / "Contents" / "Resources" / "AppIcon.icns"

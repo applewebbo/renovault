@@ -5,6 +5,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>{% block title %}Renovault{% endblock %}</title>
+  <link rel="icon" type="image/png" href="{% static 'images/navbar-logo.png' %}" />
   {% tailwind_css %}
   <link rel="stylesheet" href="{% static 'icons/phosphor/bold/style.css' %}" />
   {% htmx_script %}
@@ -24,18 +25,11 @@
     <div class="navbar mx-auto max-w-5xl px-6 py-4 sm:px-10">
       <div class="navbar-start">
         <a href="{% url 'home' %}" class="inline-flex items-center gap-3 group">
-          <svg
-            class="size-8 text-primary transition-transform duration-200 group-hover:scale-105"
-            viewBox="0 0 36 36"
-            fill="none"
-            xmlns="http://www.w3.org/2000/svg"
-            aria-hidden="true"
-          >
-            <rect x="2" y="2" width="32" height="32" stroke="currentColor" stroke-width="1.25" stroke-opacity="0.35" />
-            <path d="M7 29V15L18 7L29 15V29" stroke="currentColor" stroke-width="1.5" stroke-linejoin="miter" />
-            <path d="M13 29V20H23V29" stroke="currentColor" stroke-width="1.5" />
-            <path d="M18 7V15M18 15H29" stroke="currentColor" stroke-width="1.25" stroke-dasharray="2 2" stroke-opacity="0.7" />
-          </svg>
+          <img
+            src="{% static 'images/navbar-logo.png' %}"
+            alt="Renovault"
+            class="size-9 object-contain transition-transform duration-200 group-hover:scale-105"
+          />
           <span class="font-display text-2xl font-bold tracking-tight text-base-content">Renovault</span>
         </a>
       </div>

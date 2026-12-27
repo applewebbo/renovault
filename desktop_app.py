@@ -106,12 +106,14 @@ def build_wsgi_app():
 
 
 def resolve_dock_icon_path() -> Path | None:
-    """Return the macOS AppIcon.icns path inside the enclosing .app bundle if present."""
+    """Return the macOS AppIcon.icns path inside the .app bundle, or the static app icon."""
     bundle = os.environ.get("RENOVAULT_APP_BUNDLE", "").strip()
-    if not bundle:
-        return None
-    icon = Path(bundle) / "Contents" / "Resources" / "AppIcon.icns"
-    return icon if icon.is_file() else None
+    if bundle:
+        icon = Path(bundle) / "Contents" / "Resources" / "AppIcon.icns"
+        if icon.is_file():
+            return icon
+    fallback = Path(__file__).resolve().parent / "static" / "images" / "app-icon.png"
+    return fallback if fallback.is_file() else None
 
 
 def set_macos_dock_icon(icon_path: Path | None = None) -> None:
