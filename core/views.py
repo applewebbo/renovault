@@ -36,6 +36,13 @@ from core.sheets_sync import (
     sync_if_enabled,
     sync_to_google_sheets,
 )
+from core.updater import (
+    UpdateError,
+    apply_staged_update_and_restart,
+    check_for_update,
+    download_and_stage_update,
+    get_app_bundle_path,
+)
 
 
 def _workspace_context(
@@ -564,3 +571,50 @@ def document_pay(request: HttpRequest, pk: int) -> HttpResponse:
         doc.save(update_fields=["linked_expense"])
         sync_if_enabled()
     return _render_documents(request)
+
+
+@require_POST
+def update_check(request: HttpRequest) -> JsonResponse:
+    """Force-refresh GitHub Releases update status."""
+    info = check_for_update(force=True)
+    if info is None:
+        return JsonResponse(
+            {"ok": False, "error": "Impossibile verificare gli aggiornamenti."}, status=503
+        )
+    return JsonResponse(
+        {
+            "ok": True,
+            "update_available": info.update_available,
+            "latest_version": info.latest_version,
+            "release_url": info.release_url,
+        }
+    )
+
+
+@require_POST
+def update_apply(request: HttpRequest) -> JsonResponse:
+    """Download, stage, and apply an update when running inside Renovault.app."""
+    bundle_path = get_app_bundle_path()
+    if bundle_path is None:
+        return JsonResponse(
+            {
+                "ok": False,
+                "error": "L'aggiornamento automatico è disponibile solo in Renovault.app.",
+            },
+            status=400,
+        )
+
+    info = check_for_update(force=True)
+    if info is None or not info.update_available or not info.download_url:
+        return JsonResponse(
+            {"ok": False, "error": "Nessun aggiornamento disponibile per macOS."},
+            status=400,
+        )
+
+    try:
+        staged_app = download_and_stage_update(info.download_url)
+        apply_staged_update_and_restart(staged_app, bundle_path)
+    except UpdateError as exc:
+        return JsonResponse({"ok": False, "error": str(exc)}, status=502)
+
+    return JsonResponse({"ok": True, "restarting": True})

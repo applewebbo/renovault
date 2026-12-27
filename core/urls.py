@@ -39,6 +39,8 @@ urlpatterns = [
     path("impostazioni/google-sync/importa/", views.google_import_now, name="google_import_now"),
     path("google-sync/stato/", views.google_sync_status, name="google_sync_status"),
     path("google-sync/riprova/", views.google_sync_flush, name="google_sync_flush"),
+    path("aggiornamenti/controlla/", views.update_check, name="update_check"),
+    path("aggiornamenti/applica/", views.update_apply, name="update_apply"),
     path("accounts/", include("django.contrib.auth.urls")),
     path(
         ".well-known/change-password",

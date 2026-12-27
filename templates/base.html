@@ -91,6 +91,62 @@
     </div>
   </div>
 
+  {% if update_info and update_info.update_available %}
+  <div
+    id="app-update-banner"
+    class="border-b border-success/30 bg-success/10"
+    x-data="{ updating: false, error: '' }"
+  >
+    <div class="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-6 py-2.5 text-xs sm:px-10">
+      <div class="flex items-center gap-2 text-base-content">
+        <i class="ph-bold ph-arrow-circle-up text-base text-success shrink-0" aria-hidden="true"></i>
+        <span>
+          È disponibile la nuova versione <strong>{{ update_info.latest_version }}</strong>
+          <span x-show="error" x-text="' — ' + error" class="text-error"></span>
+        </span>
+      </div>
+      {% if can_auto_update and update_info.download_url %}
+      <button
+        type="button"
+        class="btn btn-xs btn-success"
+        :disabled="updating"
+        @click="
+          updating = true;
+          error = '';
+          fetch('{% url 'update_apply' %}', {
+            method: 'POST',
+            headers: { 'X-CSRFToken': '{{ csrf_token }}' }
+          })
+            .then(r => r.json().then(d => ({ ok: r.ok, d })))
+            .then(({ ok, d }) => {
+              if (!ok) {
+                updating = false;
+                error = d.error || 'Errore durante l\'aggiornamento.';
+              }
+            })
+            .catch(() => {
+              updating = false;
+              error = 'Errore di rete.';
+            });
+        "
+      >
+        <span x-show="updating" class="loading loading-spinner loading-xs"></span>
+        <span x-text="updating ? 'Aggiornamento in corso...' : 'Aggiorna e riavvia'"></span>
+      </button>
+      {% elif update_info.release_url %}
+      <a
+        href="{{ update_info.release_url }}"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="btn btn-xs btn-outline"
+      >
+        Vedi release su GitHub
+      </a>
+      {% endif %}
+    </div>
+  </div>
+  {% endif %}
+
   <main class="mx-auto w-full max-w-5xl flex-1 px-6 py-14 sm:px-10 sm:py-20">
     {% block content %}{% endblock %}
   </main>

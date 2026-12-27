@@ -137,6 +137,10 @@ def main() -> None:
     if not wait_for_server("127.0.0.1", port, timeout=15.0):
         raise RuntimeError("Renovault server failed to start within timeout")
 
+    from core.updater import check_for_update
+
+    threading.Thread(target=check_for_update, daemon=True).start()
+
     webview.settings["ALLOW_DOWNLOADS"] = True
     webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True
 
