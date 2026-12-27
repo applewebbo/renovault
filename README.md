@@ -23,6 +23,23 @@ Quando viene pubblicata una nuova release su GitHub, `Renovault.app` mostra un b
 
 ---
 
+## Guida all'utilizzo
+
+1. **Impostazioni iniziali (`/impostazioni/`):**
+   * Aggiungi le **Persone** coinvolte nelle spese, i **Conti** di pagamento, i **Fornitori** e le **Aliquote di detrazione** fiscale.
+   * *(Opzionale)* Configura **Google Sheets**: inserisci l'URL o ID del foglio condiviso e carica il file JSON del Service Account per avere un backup/specchio condivisibile in sola lettura. Se sei offline, le modifiche vengono accodate e sincronizzate appena torna la connessione.
+2. **Panoramica (`/`):**
+   * Mostra il riepilogo immediato di scadenze, documenti recenti e andamento delle spese.
+3. **Scadenze (`/scadenze/`):**
+   * Registra le scadenze dei lavori o delle pratiche, segnane il completamento con un clic oppure rimuovile.
+4. **Documenti (`/documenti/`):**
+   * Archivia preventivi, pratiche e fatture (con eventuale importo e data).
+   * Puoi visualizzare o scaricare i file in qualsiasi momento e, per le fatture, usare l'azione di pagamento per creare automaticamente la spesa collegata.
+5. **Spese (`/spese/`):**
+   * Registra i pagamenti indicando categoria, pagante, conto, fornitore e aliquota di detrazione; segna le spese come pagate e controlla il totale per categoria/fornitore.
+
+---
+
 ## Sviluppo locale
 
 Requisiti: [`uv`](https://docs.astral.sh/uv/) e [`just`](https://github.com/casey/just).
