@@ -138,6 +138,8 @@ def request_shutdown() -> None:
 
 def main() -> None:
     """Initialize Django, start waitress in a background thread, and open pywebview."""
+    set_macos_dock_icon()
+
     import django
     from django.core.management import call_command
     from waitress import serve
@@ -176,7 +178,6 @@ def main() -> None:
         height=860,
         min_size=(900, 640),
     )
-    set_macos_dock_icon()
     webview.start()
 
 
