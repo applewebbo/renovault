@@ -119,3 +119,61 @@ def test_request_shutdown_destroys_windows(monkeypatch):
 
     desktop_app.request_shutdown()
     assert win.destroyed is True
+
+
+def test_build_wsgi_app_returns_media_handler(settings, tmp_path):
+    settings.MEDIA_ROOT = tmp_path
+    app = desktop_app.build_wsgi_app()
+    assert isinstance(app, desktop_app.MediaFilesHandler)
+
+
+def test_main_starts_server_and_opens_window(tmp_path, monkeypatch):
+    import django
+    import waitress
+    from django.core import management
+
+    monkeypatch.setenv("RENOVAULT_DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(django, "setup", lambda: None)
+    monkeypatch.setattr(management, "call_command", lambda *a, **kw: None)
+    monkeypatch.setattr(desktop_app, "find_free_port", lambda: 8123)
+    monkeypatch.setattr(desktop_app, "build_wsgi_app", lambda: lambda e, sr: [b"ok"])
+    monkeypatch.setattr(waitress, "serve", lambda *a, **kw: None)
+    monkeypatch.setattr(desktop_app, "wait_for_server", lambda *a, **kw: True)
+
+    created = {}
+    started = {"called": False}
+
+    def fake_create_window(title, url, **kwargs):
+        created["title"] = title
+        created["url"] = url
+
+    def fake_start():
+        started["called"] = True
+
+    monkeypatch.setattr(desktop_app.webview, "create_window", fake_create_window)
+    monkeypatch.setattr(desktop_app.webview, "start", fake_start)
+
+    import core.updater
+
+    monkeypatch.setattr(core.updater, "check_for_update", lambda: None)
+
+    desktop_app.main()
+    assert created == {"title": "Renovault", "url": "http://127.0.0.1:8123"}
+    assert started["called"] is True
+
+
+def test_main_raises_when_server_times_out(tmp_path, monkeypatch):
+    import django
+    import waitress
+    from django.core import management
+
+    monkeypatch.setenv("RENOVAULT_DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(django, "setup", lambda: None)
+    monkeypatch.setattr(management, "call_command", lambda *a, **kw: None)
+    monkeypatch.setattr(desktop_app, "find_free_port", lambda: 8124)
+    monkeypatch.setattr(desktop_app, "build_wsgi_app", lambda: lambda e, sr: [b"ok"])
+    monkeypatch.setattr(waitress, "serve", lambda *a, **kw: None)
+    monkeypatch.setattr(desktop_app, "wait_for_server", lambda *a, **kw: False)
+
+    with pytest.raises(RuntimeError, match="failed to start"):
+        desktop_app.main()
