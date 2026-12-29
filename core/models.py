@@ -3,6 +3,8 @@ from pathlib import Path
 
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
+from django.db.models.signals import post_delete
+from django.dispatch import receiver
 from django.utils import timezone
 
 
@@ -279,7 +281,7 @@ class Document(models.Model):
     linked_expense = models.ForeignKey(
         Expense,
         verbose_name="Spesa collegata",
-        on_delete=models.SET_NULL,
+        on_delete=models.CASCADE,
         null=True,
         blank=True,
         related_name="documents",
@@ -305,3 +307,10 @@ class Document(models.Model):
         """Return uppercase file extension without dot, or 'FILE'."""
         ext = Path(self.file.name).suffix.lstrip(".").upper()
         return ext or "FILE"
+
+
+@receiver(post_delete, sender=Document)
+def _delete_document_file_on_delete(sender, instance: Document, **kwargs) -> None:
+    """Remove the stored file from disk when a Document record is deleted."""
+    if instance.file:
+        instance.file.delete(save=False)

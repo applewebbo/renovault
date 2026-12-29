@@ -1,9 +1,12 @@
 from datetime import date
 from decimal import Decimal
+from io import StringIO
+from pathlib import Path
 
 import pytest
 import time_machine
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.core.management import call_command
 from django.urls import reverse
 
 from core.models import Document, Expense, Person, Supplier
@@ -526,3 +529,108 @@ def test_decoupled_payment_and_deduction_beneficiary(client, settings, tmp_path)
     mobili_shares = {s["name"]: s for s in summary2["mobili_person_shares"]}
     assert mobili_shares["Giulia"]["total_refund"] == Decimal("1000.00")
     assert mobili_shares["Marco"]["total_refund"] == Decimal("0.00")
+
+
+@pytest.mark.django_db
+def test_expense_delete_removes_linked_documents_and_files(client, settings, tmp_path):
+    settings.MEDIA_ROOT = tmp_path
+    expense = Expense.objects.create(
+        title="Impianto termico",
+        amount=Decimal("1500.00"),
+        date=date(2026, 6, 1),
+        payment_date=date(2026, 6, 2),
+    )
+    inv_doc = Document.objects.create(
+        title="Fattura — Impianto termico",
+        category=Document.Category.FATTURA,
+        file=SimpleUploadedFile("inv_del.pdf", b"%PDF-1.4", content_type="application/pdf"),
+        linked_expense=expense,
+    )
+    bon_doc = Document.objects.create(
+        title="Bonifico — Impianto termico",
+        category=Document.Category.BONIFICO,
+        file=SimpleUploadedFile("bon_del.pdf", b"%PDF-1.4", content_type="application/pdf"),
+        linked_expense=expense,
+    )
+    inv_path = Path(inv_doc.file.path)
+    bon_path = Path(bon_doc.file.path)
+    assert inv_path.exists()
+    assert bon_path.exists()
+
+    res = client.post(
+        reverse("expense_delete", args=[expense.pk]),
+        HTTP_HX_REQUEST="true",
+    )
+    assert res.status_code == 200
+    assert not Expense.objects.filter(pk=expense.pk).exists()
+    assert not Document.objects.filter(pk__in=[inv_doc.pk, bon_doc.pk]).exists()
+    assert not inv_path.exists()
+    assert not bon_path.exists()
+
+
+@pytest.mark.django_db
+def test_cleanup_unlinked_documents_command(settings, tmp_path):
+    settings.MEDIA_ROOT = tmp_path
+
+    # Empty state
+    out_empty = StringIO()
+    call_command("cleanup_unlinked_documents", stdout=out_empty)
+    assert "Nessun documento scollegato" in out_empty.getvalue()
+
+    expense = Expense.objects.create(
+        title="Infissi",
+        amount=Decimal("1000.00"),
+        date=date(2026, 6, 1),
+    )
+    linked_inv = Document.objects.create(
+        title="Fattura collegata",
+        category=Document.Category.FATTURA,
+        file=SimpleUploadedFile("linked.pdf", b"%PDF-1.4", content_type="application/pdf"),
+        linked_expense=expense,
+    )
+    unlinked_other = Document.objects.create(
+        title="Preventivo",
+        category=Document.Category.PREVENTIVO,
+        file=SimpleUploadedFile("prev.pdf", b"%PDF-1.4", content_type="application/pdf"),
+        linked_expense=None,
+    )
+    unlinked_inv = Document.objects.create(
+        title="Fattura orfana",
+        category=Document.Category.FATTURA,
+        file=SimpleUploadedFile("orphan_inv.pdf", b"%PDF-1.4", content_type="application/pdf"),
+        linked_expense=None,
+    )
+    unlinked_bon = Document.objects.create(
+        title="Bonifico orfano",
+        category=Document.Category.BONIFICO,
+        file=SimpleUploadedFile("orphan_bon.pdf", b"%PDF-1.4", content_type="application/pdf"),
+        linked_expense=None,
+    )
+
+    orphan_inv_path = Path(unlinked_inv.file.path)
+    orphan_bon_path = Path(unlinked_bon.file.path)
+    linked_path = Path(linked_inv.file.path)
+    other_path = Path(unlinked_other.file.path)
+
+    # Dry run does not delete anything
+    out_dry = StringIO()
+    call_command("cleanup_unlinked_documents", dry_run=True, stdout=out_dry)
+    dry_text = out_dry.getvalue()
+    assert "[DRY RUN]" in dry_text
+    assert "Fattura orfana" in dry_text
+    assert "Bonifico orfano" in dry_text
+    assert Document.objects.filter(pk__in=[unlinked_inv.pk, unlinked_bon.pk]).count() == 2
+    assert orphan_inv_path.exists()
+    assert orphan_bon_path.exists()
+
+    # Actual run deletes only unlinked FATTURA and BONIFICO
+    out_run = StringIO()
+    call_command("cleanup_unlinked_documents", stdout=out_run)
+    assert "Eliminati 2 documenti scollegati." in out_run.getvalue()
+    assert not Document.objects.filter(pk__in=[unlinked_inv.pk, unlinked_bon.pk]).exists()
+    assert not orphan_inv_path.exists()
+    assert not orphan_bon_path.exists()
+    assert Document.objects.filter(pk=linked_inv.pk).exists()
+    assert Document.objects.filter(pk=unlinked_other.pk).exists()
+    assert linked_path.exists()
+    assert other_path.exists()
