@@ -14,6 +14,7 @@ from core.forms import (
     DeductionRateForm,
     DocumentForm,
     ExpenseForm,
+    ExpenseUpdateForm,
     GoogleSyncForm,
     PersonForm,
     SupplierForm,
@@ -62,11 +63,19 @@ def _workspace_context(
             (ref_date.year, exp.category),
             suggest_deduction_rate(exp.category, ref_date),
         )
+        docs = list(exp.documents.all())
+        exp.invoice_doc = next(  # type: ignore[attr-defined]
+            (d for d in docs if d.category == Document.Category.FATTURA), None
+        )
+        exp.receipt_doc = next(  # type: ignore[attr-defined]
+            (d for d in docs if d.category == Document.Category.BONIFICO), None
+        )
     return {
         "summary": calculate_expenses_summary(),
         "expenses": expenses,
         "people": Person.objects.all(),
         "accounts": Account.objects.all(),
+        "suppliers": Supplier.objects.all(),
         "today": timezone.localdate().isoformat(),
         "expense_form": expense_form or ExpenseForm(),
         "error_message": error_message,
@@ -181,6 +190,77 @@ def expense_mark_paid(request: HttpRequest, pk: int) -> HttpResponse:
         )
     sync_if_enabled()
     return _render_workspace(request)
+
+
+def _upsert_expense_document(
+    expense: Expense,
+    *,
+    category: str,
+    title: str,
+    document_date: date,
+    uploaded_file=None,
+) -> None:
+    """Create, update metadata, or replace the file of a linked expense document."""
+    doc = expense.documents.filter(category=category).first()
+    if uploaded_file is not None:
+        if doc is not None:
+            if doc.file:
+                doc.file.delete(save=False)
+            doc.file = uploaded_file
+            doc.title = title
+            doc.document_date = document_date
+            doc.amount = expense.amount
+            doc.notes = expense.notes
+            doc.save()
+        else:
+            Document.objects.create(
+                title=title,
+                category=category,
+                document_date=document_date,
+                amount=expense.amount,
+                file=uploaded_file,
+                linked_expense=expense,
+                notes=expense.notes,
+            )
+    elif doc is not None:
+        doc.title = title
+        doc.document_date = document_date
+        doc.amount = expense.amount
+        doc.notes = expense.notes
+        doc.save(update_fields=["title", "document_date", "amount", "notes"])
+
+
+@require_POST
+def expense_update(request: HttpRequest, pk: int) -> HttpResponse:
+    """Update all fields of an expense and optionally replace its attached documents."""
+    expense = get_object_or_404(Expense, pk=pk)
+    form = ExpenseUpdateForm(request.POST, request.FILES, instance=expense)
+    if form.is_valid():
+        with transaction.atomic():
+            expense = form.save()
+            _upsert_expense_document(
+                expense,
+                category=Document.Category.FATTURA,
+                title=f"Fattura — {expense.title}",
+                document_date=expense.date,
+                uploaded_file=form.cleaned_data.get("invoice_file"),
+            )
+            if expense.is_paid and expense.payment_date is not None:
+                _upsert_expense_document(
+                    expense,
+                    category=Document.Category.BONIFICO,
+                    title=f"Bonifico — {expense.title}",
+                    document_date=expense.payment_date,
+                    uploaded_file=form.cleaned_data.get("receipt_file"),
+                )
+            else:
+                for old_receipt in expense.documents.filter(category=Document.Category.BONIFICO):
+                    old_receipt.delete()
+        sync_if_enabled()
+        return _render_workspace(request)
+
+    error_messages = [str(err) for errors in form.errors.values() for err in errors]
+    return _render_workspace(request, error_message=" ".join(error_messages))
 
 
 @require_POST

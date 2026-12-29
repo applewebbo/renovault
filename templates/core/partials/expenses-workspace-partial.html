@@ -268,6 +268,30 @@
                     {% endfor %}
                     <button
                       type="button"
+                      class="btn btn-xs btn-square btn-ghost text-base-content/70 hover:bg-base-200 hover:text-primary"
+                      data-url="{% url 'expense_update' expense.pk %}"
+                      data-title="{{ expense.title }}"
+                      data-invoice-number="{{ expense.invoice_number }}"
+                      data-supplier-id="{{ expense.supplier_id|default:'' }}"
+                      data-category="{{ expense.category }}"
+                      data-amount="{{ expense.amount|stringformat:'s' }}"
+                      data-date="{{ expense.date|date:'Y-m-d' }}"
+                      data-deducted-by-id="{{ expense.deducted_by_id|default:'' }}"
+                      data-notes="{{ expense.notes }}"
+                      data-is-paid="{{ expense.is_paid|yesno:'true,false' }}"
+                      data-payment-date="{{ expense.payment_date|date:'Y-m-d'|default:'' }}"
+                      data-paid-by-id="{{ expense.paid_by_id|default:'' }}"
+                      data-payment-account-id="{{ expense.payment_account_id|default:'' }}"
+                      data-invoice-name="{% if expense.invoice_doc %}{{ expense.invoice_doc.filename }}{% endif %}"
+                      data-receipt-name="{% if expense.receipt_doc %}{{ expense.receipt_doc.filename }}{% endif %}"
+                      @click="openEditModal($el)"
+                      title="Modifica spesa"
+                      aria-label="Modifica spesa"
+                    >
+                      <i class="ph-bold ph-pencil-simple text-base" aria-hidden="true"></i>
+                    </button>
+                    <button
+                      type="button"
                       class="btn btn-xs btn-square btn-ghost text-base-content/50 hover:bg-error/10 hover:text-error"
                       hx-post="{% url 'expense_delete' expense.pk %}"
                       hx-target="#expenses-workspace"
@@ -358,6 +382,140 @@
             <div class="htmx-hide-loading flex items-center gap-2">
               <button type="button" class="btn btn-ghost btn-sm" @click="$refs.payModal.close()">Annulla</button>
               <button type="submit" class="btn btn-primary btn-sm">Conferma pagamento</button>
+            </div>
+          </div>
+        </form>
+      </div>
+      <form method="dialog" class="modal-backdrop">
+        <button>Chiudi</button>
+      </form>
+    </dialog>
+
+    <dialog id="edit-expense-modal" x-ref="editModal" class="modal">
+      <div class="modal-box max-w-3xl border border-base-300 bg-base-100 rounded-none p-8 space-y-5">
+        <div class="flex items-start justify-between gap-4 border-b border-base-300 pb-3">
+          <div>
+            <h3 class="font-display text-xl font-medium tracking-tight">Modifica spesa</h3>
+            <p class="text-sm text-base-content/70" x-text="editTitle"></p>
+          </div>
+          <button type="button" class="btn btn-ghost btn-sm" @click="$refs.editModal.close()">✕</button>
+        </div>
+
+        <form
+          x-ref="editForm"
+          hx-encoding="multipart/form-data"
+          enctype="multipart/form-data"
+          hx-target="#expenses-workspace"
+          hx-swap="outerHTML"
+          hx-indicator="#edit-modal-indicator"
+          @htmx:after-request="$refs.editModal.close()"
+          class="space-y-4"
+        >
+          {% csrf_token %}
+          <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div class="space-y-1 sm:col-span-2">
+              <label class="text-xs uppercase tracking-wider text-base-content/70">Descrizione *</label>
+              <input type="text" name="title" class="input input-bordered w-full" required />
+            </div>
+            <div class="space-y-1">
+              <label class="text-xs uppercase tracking-wider text-base-content/70">Numero fattura</label>
+              <input type="text" name="invoice_number" class="input input-bordered w-full tabular-nums" />
+            </div>
+            <div class="space-y-1">
+              <label class="text-xs uppercase tracking-wider text-base-content/70">Fornitore</label>
+              <select name="supplier" class="select select-bordered w-full">
+                <option value="">— Nessun fornitore —</option>
+                {% for s in suppliers %}
+                  <option value="{{ s.pk }}">{{ s.name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="space-y-1">
+              <label class="text-xs uppercase tracking-wider text-base-content/70">Categoria</label>
+              <select name="category" class="select select-bordered w-full">
+                <option value="ristrutturazione">Ristrutturazione</option>
+                <option value="mobili">Mobili (Bonus Mobili)</option>
+              </select>
+            </div>
+            <div class="space-y-1">
+              <label class="text-xs uppercase tracking-wider text-base-content/70">Importo (€) *</label>
+              <input type="number" name="amount" step="0.01" min="0.01" class="input input-bordered w-full tabular-nums" required />
+            </div>
+            <div class="space-y-1">
+              <label class="text-xs uppercase tracking-wider text-base-content/70">Data fattura *</label>
+              <input type="date" name="date" class="input input-bordered w-full tabular-nums" required />
+            </div>
+            <div class="space-y-1">
+              <label class="text-xs uppercase tracking-wider text-base-content/70">Sostituisci fattura</label>
+              <input type="file" name="invoice_file" class="file-input file-input-bordered w-full" />
+              <p x-show="editInvoiceName" class="text-[11px] text-base-content/60 truncate">
+                Attuale: <span x-text="editInvoiceName"></span>
+              </p>
+            </div>
+            <div class="space-y-1">
+              <label class="text-xs uppercase tracking-wider text-base-content/70">Detratta da</label>
+              <select name="deducted_by" class="select select-bordered w-full">
+                <option value="">Condivisa</option>
+                {% for p in people %}
+                  <option value="{{ p.pk }}">{{ p.name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="space-y-1 sm:col-span-2 lg:col-span-3">
+              <label class="text-xs uppercase tracking-wider text-base-content/70">Note</label>
+              <textarea name="notes" rows="2" class="textarea textarea-bordered w-full"></textarea>
+            </div>
+
+            <div class="sm:col-span-2 lg:col-span-3 border-t border-base-300/70 pt-3 space-y-3">
+              <label class="flex items-center gap-2 text-sm cursor-pointer">
+                <input type="checkbox" name="is_paid" x-model="editIsPaid" class="checkbox checkbox-primary checkbox-sm" />
+                <span>Fattura già pagata (deseleziona per registrarla come "Da pagare")</span>
+              </label>
+
+              <div x-show="editIsPaid" x-cloak class="grid grid-cols-1 gap-4 sm:grid-cols-2 pt-1">
+                <div class="space-y-1">
+                  <label class="text-xs uppercase tracking-wider text-base-content/70">Data pagamento *</label>
+                  <input type="date" name="payment_date" :required="editIsPaid" class="input input-bordered w-full tabular-nums" />
+                </div>
+                <div class="space-y-1">
+                  <label class="text-xs uppercase tracking-wider text-base-content/70">Pagato da</label>
+                  <select name="paid_by" class="select select-bordered w-full">
+                    <option value="">Condivisa</option>
+                    {% for p in people %}
+                      <option value="{{ p.pk }}">{{ p.name }}</option>
+                    {% endfor %}
+                  </select>
+                </div>
+                <div class="space-y-1">
+                  <label class="text-xs uppercase tracking-wider text-base-content/70">Conto di pagamento</label>
+                  <select name="payment_account" class="select select-bordered w-full">
+                    <option value="">— Nessun conto specifico —</option>
+                    {% for acc in accounts %}
+                      <option value="{{ acc.pk }}">{{ acc.name }}</option>
+                    {% endfor %}
+                  </select>
+                </div>
+                <div class="space-y-1">
+                  <label class="block text-xs uppercase tracking-wider text-base-content/70">
+                    <span x-text="editReceiptName ? 'Sostituisci ricevuta' : 'Ricevuta *'"></span>
+                  </label>
+                  <input type="file" name="receipt_file" :required="editIsPaid && !editReceiptName" class="file-input file-input-bordered w-full" />
+                  <p x-show="editReceiptName" class="text-[11px] text-base-content/60 truncate">
+                    Attuale: <span x-text="editReceiptName"></span>
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-end gap-2 pt-2 border-t border-base-300/70">
+            <span id="edit-modal-indicator" class="htmx-only-loading items-center gap-2 text-xs text-primary py-1.5">
+              <span class="loading loading-spinner loading-xs"></span>
+              <span>Salvataggio in corso...</span>
+            </span>
+            <div class="htmx-hide-loading flex items-center gap-2">
+              <button type="button" class="btn btn-ghost btn-sm" @click="$refs.editModal.close()">Annulla</button>
+              <button type="submit" class="btn btn-primary btn-sm">Salva modifiche</button>
             </div>
           </div>
         </form>

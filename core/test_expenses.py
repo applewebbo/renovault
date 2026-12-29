@@ -9,7 +9,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
 from django.urls import reverse
 
-from core.models import Document, Expense, Person, Supplier
+from core.models import Account, Document, Expense, Person, Supplier
 from core.services import calculate_expenses_summary
 
 
@@ -634,3 +634,180 @@ def test_cleanup_unlinked_documents_command(settings, tmp_path):
     assert Document.objects.filter(pk=unlinked_other.pk).exists()
     assert linked_path.exists()
     assert other_path.exists()
+
+
+@pytest.mark.django_db
+def test_expense_update_all_fields_and_replace_documents(client, settings, tmp_path):
+    settings.MEDIA_ROOT = tmp_path
+    marco = Person.objects.create(name="Marco")
+    giulia = Person.objects.create(name="Giulia")
+    sup1 = Supplier.objects.create(name="Fornitore 1")
+    sup2 = Supplier.objects.create(name="Fornitore 2")
+    acc1 = Account.objects.create(name="Conto 1")
+    acc2 = Account.objects.create(name="Conto 2")
+
+    # Create initial paid expense with invoice and receipt
+    res_create = client.post(
+        reverse("expense_create"),
+        data={
+            "title": "Lavori iniziali",
+            "invoice_number": "FT-001",
+            "supplier": str(sup1.pk),
+            "amount": "1000.00",
+            "date": "2026-05-01",
+            "category": Expense.Category.RISTRUTTURAZIONE,
+            "is_paid": "on",
+            "payment_date": "2026-05-05",
+            "paid_by": str(marco.pk),
+            "deducted_by": str(marco.pk),
+            "payment_account": str(acc1.pk),
+            "notes": "Nota iniziale",
+            "invoice_file": SimpleUploadedFile(
+                "ft_old.pdf", b"old-inv", content_type="application/pdf"
+            ),
+            "receipt_file": SimpleUploadedFile(
+                "bon_old.pdf", b"old-bon", content_type="application/pdf"
+            ),
+        },
+        HTTP_HX_REQUEST="true",
+    )
+    assert res_create.status_code == 200
+    assert 'id="edit-expense-modal"' in res_create.content.decode()
+    expense = Expense.objects.get(title="Lavori iniziali")
+    old_inv_doc = expense.documents.get(category=Document.Category.FATTURA)
+    old_bon_doc = expense.documents.get(category=Document.Category.BONIFICO)
+    old_inv_path = Path(old_inv_doc.file.path)
+    old_bon_path = Path(old_bon_doc.file.path)
+
+    # 1. Update all parameters without uploading new files -> keeps files & updates metadata
+    res_edit_meta = client.post(
+        reverse("expense_update", args=[expense.pk]),
+        data={
+            "title": "Lavori aggiornati",
+            "invoice_number": "FT-002",
+            "supplier": str(sup2.pk),
+            "amount": "1250.50",
+            "date": "2026-05-10",
+            "category": Expense.Category.MOBILI,
+            "is_paid": "on",
+            "payment_date": "2026-05-15",
+            "paid_by": str(giulia.pk),
+            "deducted_by": str(giulia.pk),
+            "payment_account": str(acc2.pk),
+            "notes": "Nota aggiornata",
+        },
+        HTTP_HX_REQUEST="true",
+    )
+    assert res_edit_meta.status_code == 200
+    expense.refresh_from_db()
+    assert expense.title == "Lavori aggiornati"
+    assert expense.invoice_number == "FT-002"
+    assert expense.supplier == sup2
+    assert expense.amount == Decimal("1250.50")
+    assert expense.date == date(2026, 5, 10)
+    assert expense.category == Expense.Category.MOBILI
+    assert expense.payment_date == date(2026, 5, 15)
+    assert expense.paid_by == giulia
+    assert expense.deducted_by == giulia
+    assert expense.payment_account == acc2
+    assert expense.notes == "Nota aggiornata"
+
+    old_inv_doc.refresh_from_db()
+    old_bon_doc.refresh_from_db()
+    assert old_inv_doc.title == "Fattura — Lavori aggiornati"
+    assert old_inv_doc.amount == Decimal("1250.50")
+    assert old_bon_doc.title == "Bonifico — Lavori aggiornati"
+    assert old_inv_path.exists()
+    assert old_bon_path.exists()
+
+    # 2. Replace both uploaded files -> old files deleted, new files stored
+    res_replace = client.post(
+        reverse("expense_update", args=[expense.pk]),
+        data={
+            "title": "Lavori aggiornati",
+            "invoice_number": "FT-002",
+            "supplier": str(sup2.pk),
+            "amount": "1250.50",
+            "date": "2026-05-10",
+            "category": Expense.Category.MOBILI,
+            "is_paid": "on",
+            "payment_date": "2026-05-15",
+            "paid_by": str(giulia.pk),
+            "deducted_by": str(giulia.pk),
+            "payment_account": str(acc2.pk),
+            "notes": "Nota aggiornata",
+            "invoice_file": SimpleUploadedFile(
+                "ft_new.pdf", b"new-inv", content_type="application/pdf"
+            ),
+            "receipt_file": SimpleUploadedFile(
+                "bon_new.pdf", b"new-bon", content_type="application/pdf"
+            ),
+        },
+        HTTP_HX_REQUEST="true",
+    )
+    assert res_replace.status_code == 200
+    old_inv_doc.refresh_from_db()
+    old_bon_doc.refresh_from_db()
+    assert not old_inv_path.exists()
+    assert not old_bon_path.exists()
+    assert Path(old_inv_doc.file.path).read_bytes() == b"new-inv"
+    assert Path(old_bon_doc.file.path).read_bytes() == b"new-bon"
+
+    # 3. Revert paid expense to unpaid -> clears payment fields and deletes receipt doc & file
+    new_bon_path = Path(old_bon_doc.file.path)
+    res_unpay = client.post(
+        reverse("expense_update", args=[expense.pk]),
+        data={
+            "title": "Lavori aggiornati",
+            "amount": "1250.50",
+            "date": "2026-05-10",
+            "category": Expense.Category.MOBILI,
+        },
+        HTTP_HX_REQUEST="true",
+    )
+    assert res_unpay.status_code == 200
+    expense.refresh_from_db()
+    assert expense.is_paid is False
+    assert expense.payment_date is None
+    assert expense.paid_by is None
+    assert expense.payment_account is None
+    assert not expense.documents.filter(category=Document.Category.BONIFICO).exists()
+    assert not new_bon_path.exists()
+
+    # 4. Invalid edit (marking paid without receipt when none exists) returns error
+    res_invalid = client.post(
+        reverse("expense_update", args=[expense.pk]),
+        data={
+            "title": "Lavori aggiornati",
+            "amount": "1250.50",
+            "date": "2026-05-10",
+            "category": Expense.Category.MOBILI,
+            "is_paid": "on",
+            "payment_date": "2026-05-20",
+        },
+        HTTP_HX_REQUEST="true",
+    )
+    assert res_invalid.status_code == 200
+    assert "ricevuta" in res_invalid.content.decode().lower()
+
+    # 5. Editing an expense with no invoice doc creates one when invoice_file is uploaded
+    bare_expense = Expense.objects.create(
+        title="Spesa senza doc",
+        amount=Decimal("200.00"),
+        date=date(2026, 6, 1),
+    )
+    res_add_doc = client.post(
+        reverse("expense_update", args=[bare_expense.pk]),
+        data={
+            "title": "Spesa con doc",
+            "amount": "200.00",
+            "date": "2026-06-01",
+            "category": Expense.Category.RISTRUTTURAZIONE,
+            "invoice_file": SimpleUploadedFile(
+                "added.pdf", b"added-inv", content_type="application/pdf"
+            ),
+        },
+        HTTP_HX_REQUEST="true",
+    )
+    assert res_add_doc.status_code == 200
+    assert bare_expense.documents.filter(category=Document.Category.FATTURA).exists()

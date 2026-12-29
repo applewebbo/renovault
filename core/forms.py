@@ -258,12 +258,18 @@ class ExpenseForm(forms.ModelForm):
         self.fields["payment_account"].empty_label = "— Nessun conto specifico —"
         self.fields["payment_account"].queryset = Account.objects.all()
 
+    def _has_existing_receipt(self) -> bool:
+        return (
+            self.instance.pk is not None
+            and self.instance.documents.filter(category=Document.Category.BONIFICO).exists()
+        )
+
     def clean(self) -> dict:
         cleaned = super().clean()
         if cleaned.get("is_paid"):
             if not cleaned.get("payment_date"):
                 self.add_error("payment_date", "Inserisci la data di pagamento.")
-            if not cleaned.get("receipt_file"):
+            if not cleaned.get("receipt_file") and not self._has_existing_receipt():
                 self.add_error("receipt_file", "Carica la ricevuta del bonifico parlante.")
         else:
             cleaned["payment_date"] = None
@@ -278,6 +284,14 @@ class ExpenseForm(forms.ModelForm):
         if commit:
             instance.save()
         return instance
+
+
+class ExpenseUpdateForm(ExpenseForm):
+    """Form to edit an existing expense and optionally replace its attached documents."""
+
+    def __init__(self, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self.fields["invoice_file"].required = False
 
 
 class GoogleSyncForm(forms.Form):
