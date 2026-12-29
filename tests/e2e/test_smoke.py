@@ -99,6 +99,7 @@ def test_expenses_chartjs_and_alpine_filter(live_server, page, settings):
 
     # Filter expense table via Alpine x-show
     page.get_by_role("button", name="Bonus Mobili").click()
+    page.get_by_text("Acconto muratura").wait_for(state="hidden")
     assert page.get_by_text("Divano soggiorno").is_visible()
     assert not page.get_by_text("Acconto muratura").is_visible()
 
@@ -142,6 +143,64 @@ def test_settings_alpine_and_htmx_modals(live_server, page, settings):
     account_modal.get_by_role("button", name="Salva modifiche").click()
 
     page.locator("#settings-workspace").get_by_text("Conto Aggiornato").wait_for(state="visible")
+
+    assert console_errors == [], f"Console errors detected: {console_errors}"
+    assert page_errors == [], f"Page errors detected: {page_errors}"
+
+
+def test_expense_edit_modal_roundtrip(live_server, page, settings, tmp_path):
+    settings.GOOGLE_SYNC_ASYNC = False
+    settings.MEDIA_ROOT = tmp_path
+
+    enrico = Person.objects.create(name="Enrico")
+    supplier = Supplier.objects.create(name="Edilcolor SRL")
+    expense = Expense.objects.create(
+        title="Acconto muratura",
+        invoice_number="FT-100",
+        supplier=supplier,
+        category=Expense.Category.RISTRUTTURAZIONE,
+        amount=Decimal("2500.00"),
+        date=date(2026, 11, 1),
+        payment_date=date(2026, 11, 2),
+        paid_by=enrico,
+        deducted_by=enrico,
+        notes="Nota iniziale",
+    )
+
+    console_errors, page_errors = _attach_error_listeners(page)
+
+    page.goto(f"{live_server.url}/spese/", wait_until="networkidle")
+
+    page.get_by_role("button", name="Modifica spesa").first.click()
+    edit_modal = page.locator("#edit-expense-modal")
+    assert edit_modal.get_attribute("open") is not None
+    assert edit_modal.locator('input[name="title"]').input_value() == "Acconto muratura"
+    assert edit_modal.locator('input[name="date"]').input_value() == "2026-11-01"
+    assert edit_modal.locator('input[name="payment_date"]').input_value() == "2026-11-02"
+    assert edit_modal.locator('input[name="is_paid"]').is_checked()
+
+    # Edit title and amount while keeping existing date and payment_date intact
+    edit_modal.locator('input[name="title"]').fill("Saldo muratura")
+    edit_modal.locator('input[name="amount"]').fill("3000.00")
+    # Upload a receipt so paid validation passes when no receipt doc existed yet
+    receipt_file = tmp_path / "bonifico.pdf"
+    receipt_file.write_bytes(b"%PDF-1.4 receipt")
+    edit_modal.locator('input[name="receipt_file"]').set_input_files(str(receipt_file))
+    edit_modal.get_by_role("button", name="Salva modifiche").click()
+
+    page.locator("#expenses-workspace").get_by_text("Saldo muratura").wait_for(state="visible")
+    expense.refresh_from_db()
+    assert expense.title == "Saldo muratura"
+    assert expense.amount == Decimal("3000.00")
+    assert expense.date == date(2026, 11, 1)
+    assert expense.payment_date == date(2026, 11, 2)
+
+    # Reopen modal to verify round-trip values and existing receipt label
+    page.get_by_role("button", name="Modifica spesa").first.click()
+    edit_modal = page.locator("#edit-expense-modal")
+    assert edit_modal.locator('input[name="title"]').input_value() == "Saldo muratura"
+    assert edit_modal.locator('input[name="date"]').input_value() == "2026-11-01"
+    edit_modal.get_by_text("bonifico.pdf").wait_for(state="visible")
 
     assert console_errors == [], f"Console errors detected: {console_errors}"
     assert page_errors == [], f"Page errors detected: {page_errors}"
