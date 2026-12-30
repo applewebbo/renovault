@@ -73,7 +73,9 @@ cat > "$CONTENTS_DIR/Info.plist" <<PLIST
 </plist>
 PLIST
 
-# 3. Copy runtime files into Contents/Resources/app
+# 3. Pre-build Tailwind CSS and copy runtime files into Contents/Resources/app
+uv run python manage.py tailwind build
+
 rsync -a \
     --exclude='__pycache__' \
     --exclude='*.pyc' \
@@ -102,7 +104,7 @@ LOG_FILE="$RENOVAULT_DATA_DIR/renovault.log"
 cd "$APP_DIR"
 
 if ! command -v uv &>/dev/null; then
-    osascript -e 'display notification "Installazione di uv in corso..." with title "Renovault"' || true
+    osascript -e 'display notification "Installazione di uv in corso. Renovault si aprirà automaticamente al termine." with title "Renovault"' || true
     curl -LsSf https://astral.sh/uv/install.sh | sh >> "$LOG_FILE" 2>&1
 fi
 
@@ -114,11 +116,12 @@ if [ -f "$HASH_FILE" ]; then
 fi
 
 if [ ! -d "$UV_PROJECT_ENVIRONMENT" ] || [ "$LOCK_HASH" != "$PREV_HASH" ]; then
-    osascript -e 'display notification "Configurazione o aggiornamento dipendenze in corso..." with title "Renovault"' || true
+    osascript -e 'display dialog "Configurazione o aggiornamento dipendenze in corso.\nRenovault si aprirà automaticamente al termine del processo." with title "Renovault" buttons {"Nascondi"} default button "Nascondi" with icon note' >/dev/null 2>&1 &
+    DIALOG_PID=$!
     uv sync --no-dev --quiet >> "$LOG_FILE" 2>&1
     uv run --no-dev python manage.py migrate --noinput >> "$LOG_FILE" 2>&1
-    uv run --no-dev python manage.py tailwind build >> "$LOG_FILE" 2>&1
     echo "$LOCK_HASH" > "$HASH_FILE"
+    kill "$DIALOG_PID" 2>/dev/null || true
 fi
 
 exec uv run --no-dev python desktop_app.py >> "$LOG_FILE" 2>&1

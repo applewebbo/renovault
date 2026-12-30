@@ -46,8 +46,16 @@ def test_build_macos_app_creates_valid_bundle_and_zip(tmp_path):
     assert (bundled_app / "desktop_app.py").is_file()
     assert (bundled_app / "pyproject.toml").is_file()
     assert (bundled_app / "uv.lock").is_file()
+    tailwind_css = bundled_app / "static" / "css" / "tailwind.css"
+    assert tailwind_css.is_file()
+    assert tailwind_css.stat().st_size > 0
     assert not (bundled_app / "db.sqlite3").exists()
     assert not (bundled_app / "core" / "test_core.py").exists()
+
+    launcher_text = executable.read_text(encoding="utf-8")
+    assert "tailwind build" not in launcher_text
+    assert "aprirà automaticamente" in launcher_text
+    assert "display dialog" in launcher_text
 
     zip_path = out_dir / "Renovault-macOS.zip"
     assert zip_path.is_file()
