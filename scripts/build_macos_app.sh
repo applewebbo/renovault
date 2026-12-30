@@ -85,22 +85,28 @@ rsync -a \
 
 cp manage.py desktop_app.py pyproject.toml uv.lock .python-version "$BUNDLED_APP_DIR/"
 
-# 4. Write executable launcher
-cat > "$MACOS_DIR/Renovault" <<'LAUNCHER'
+# 4. Write setup helper script and compile universal Mach-O launcher
+cat > "$RESOURCES_DIR/launch_setup.sh" <<'SETUP'
 #!/bin/bash
 set -euo pipefail
 
-APP_BUNDLE="$(cd "$(dirname "$0")/../.." && pwd)"
+APP_BUNDLE="${RENOVAULT_APP_BUNDLE:?}"
 APP_DIR="$APP_BUNDLE/Contents/Resources/app"
+DATA_DIR="${RENOVAULT_DATA_DIR:-$HOME/.renovault}"
+VENV_DIR="${UV_PROJECT_ENVIRONMENT:-$DATA_DIR/.venv}"
+LOG_FILE="$DATA_DIR/renovault.log"
+HASH_FILE="$DATA_DIR/.uv_lock_hash"
+RUNTIME_FILE="$DATA_DIR/.python_runtime"
 
-export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
-export RENOVAULT_DATA_DIR="$HOME/.renovault"
-export UV_PROJECT_ENVIRONMENT="$RENOVAULT_DATA_DIR/.venv"
-export RENOVAULT_APP_BUNDLE="$APP_BUNDLE"
+DIALOG_PID=""
+cleanup_dialog() {
+    if [ -n "$DIALOG_PID" ]; then
+        kill "$DIALOG_PID" 2>/dev/null || true
+    fi
+}
+trap cleanup_dialog EXIT
 
-mkdir -p "$RENOVAULT_DATA_DIR/media"
-LOG_FILE="$RENOVAULT_DATA_DIR/renovault.log"
-
+mkdir -p "$DATA_DIR/media"
 cd "$APP_DIR"
 
 if ! command -v uv &>/dev/null; then
@@ -108,26 +114,51 @@ if ! command -v uv &>/dev/null; then
     curl -LsSf https://astral.sh/uv/install.sh | sh >> "$LOG_FILE" 2>&1
 fi
 
-LOCK_HASH="$(shasum -a 256 uv.lock | awk '{print $1}')"
-HASH_FILE="$RENOVAULT_DATA_DIR/.uv_lock_hash"
+LOCK_HASH="$(cat uv.lock .python-version | shasum -a 256 | awk '{print $1}')"
 PREV_HASH=""
 if [ -f "$HASH_FILE" ]; then
     PREV_HASH="$(cat "$HASH_FILE")"
 fi
 
-if [ ! -d "$UV_PROJECT_ENVIRONMENT" ] || [ "$LOCK_HASH" != "$PREV_HASH" ]; then
+NEED_SYNC=0
+if [ ! -d "$VENV_DIR" ] || [ "$LOCK_HASH" != "$PREV_HASH" ]; then
+    NEED_SYNC=1
+fi
+
+if [ "$NEED_SYNC" -eq 1 ]; then
     osascript -e 'display dialog "Configurazione o aggiornamento dipendenze in corso.\nRenovault si aprirà automaticamente al termine del processo." with title "Renovault" buttons {"Nascondi"} default button "Nascondi" with icon note' >/dev/null 2>&1 &
     DIALOG_PID=$!
     uv sync --no-dev --quiet >> "$LOG_FILE" 2>&1
     uv run --no-dev python manage.py migrate --noinput >> "$LOG_FILE" 2>&1
     echo "$LOCK_HASH" > "$HASH_FILE"
-    kill "$DIALOG_PID" 2>/dev/null || true
+    cleanup_dialog
+    DIALOG_PID=""
 fi
 
-exec uv run --no-dev python desktop_app.py >> "$LOG_FILE" 2>&1
-LAUNCHER
+LIBPYTHON=""
+VENV_PYTHON=""
+if [ -f "$RUNTIME_FILE" ]; then
+    LIBPYTHON="$(sed -n '1p' "$RUNTIME_FILE")"
+    VENV_PYTHON="$(sed -n '2p' "$RUNTIME_FILE")"
+fi
 
+if [ "$NEED_SYNC" -eq 1 ] || [ -z "$LIBPYTHON" ] || [ ! -f "$LIBPYTHON" ] || [ -z "$VENV_PYTHON" ] || [ ! -x "$VENV_PYTHON" ]; then
+    uv run --no-dev python -c '
+import os, sys, sysconfig
+libdir = sysconfig.get_config_var("LIBDIR") or ""
+ldlib = sysconfig.get_config_var("LDLIBRARY") or ""
+print(os.path.join(libdir, ldlib))
+print(sys.executable)
+' > "$RUNTIME_FILE" 2>> "$LOG_FILE"
+fi
+SETUP
+
+chmod +x "$RESOURCES_DIR/launch_setup.sh"
+
+clang -arch arm64 -arch x86_64 -Wall -Wextra -Werror -O2 \
+    "$SCRIPT_DIR/macos_launcher.c" -o "$MACOS_DIR/Renovault"
 chmod +x "$MACOS_DIR/Renovault"
+codesign --force --deep --sign - "$APP_DIR"
 
 # 5. Create distributable zip for GitHub Releases
 mkdir -p "$OUT_DIR"

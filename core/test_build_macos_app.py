@@ -52,14 +52,36 @@ def test_build_macos_app_creates_valid_bundle_and_zip(tmp_path):
     assert not (bundled_app / "db.sqlite3").exists()
     assert not (bundled_app / "core" / "test_core.py").exists()
 
-    launcher_text = executable.read_text(encoding="utf-8")
-    assert "tailwind build" not in launcher_text
-    assert "aprirà automaticamente" in launcher_text
-    assert "display dialog" in launcher_text
+    file_result = subprocess.run(
+        ["file", str(executable)],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert "Mach-O universal binary" in file_result.stdout
+    assert "arm64" in file_result.stdout
+    assert "x86_64" in file_result.stdout
+
+    codesign_result = subprocess.run(
+        ["codesign", "--verify", "--strict", str(app_dir)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert codesign_result.returncode == 0, codesign_result.stderr
+
+    setup_script = app_dir / "Contents" / "Resources" / "launch_setup.sh"
+    assert setup_script.is_file()
+    assert setup_script.stat().st_mode & 0o111
+    setup_text = setup_script.read_text(encoding="utf-8")
+    assert "tailwind build" not in setup_text
+    assert "aprirà automaticamente" in setup_text
+    assert "display dialog" in setup_text
 
     zip_path = out_dir / "Renovault-macOS.zip"
     assert zip_path.is_file()
     with zipfile.ZipFile(zip_path) as zf:
         names = zf.namelist()
     assert "Renovault.app/Contents/MacOS/Renovault" in names
+    assert "Renovault.app/Contents/Resources/launch_setup.sh" in names
     assert "Renovault.app/Contents/Info.plist" in names
