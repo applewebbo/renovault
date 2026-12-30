@@ -1,6 +1,6 @@
 [project]
 name = "renovault"
-version = "2026.2.2"
+version = "2026.2.3"
 description = "Local web app to manage renovation deadlines, documentation, and shared costs"
 readme = "README.md"
 requires-python = ">=3.15"
