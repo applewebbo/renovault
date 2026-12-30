@@ -163,7 +163,10 @@ def test_build_apply_script_validates_target_and_writes_script(tmp_path):
     content = script_path.read_text(encoding="utf-8")
     assert "12345" in content
     assert str(target_app) in content
-    assert "open -n" in content
+    assert "lsregister" in content
+    assert '"$LSREGISTER" -f "$TARGET"' in content
+    assert 'open "$TARGET"' in content
+    assert "open -n" not in content
 
 
 @pytest.mark.django_db

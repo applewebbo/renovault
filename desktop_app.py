@@ -178,7 +178,7 @@ def main() -> None:
         height=860,
         min_size=(900, 640),
     )
-    webview.start()
+    webview.start(set_macos_dock_icon)
 
 
 if __name__ == "__main__":

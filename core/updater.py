@@ -207,6 +207,8 @@ def build_apply_script(
     script_path = out_dir / "apply_update.sh"
     backup_app = target_app.with_name(f"{target_app.name}.bak")
 
+    lsregister = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
+
     script_content = "\n".join(
         [
             "#!/bin/bash",
@@ -215,6 +217,7 @@ def build_apply_script(
             f"STAGED={shlex.quote(str(staged_app))}",
             f"TARGET={shlex.quote(str(target_app))}",
             f"BACKUP={shlex.quote(str(backup_app))}",
+            f"LSREGISTER={shlex.quote(lsregister)}",
             "",
             'while kill -0 "$PID" 2>/dev/null; do',
             "    sleep 0.2",
@@ -227,7 +230,10 @@ def build_apply_script(
             "    exit 1",
             "fi",
             'rm -rf "$BACKUP"',
-            'open -n "$TARGET"',
+            'if [ -x "$LSREGISTER" ]; then',
+            '    "$LSREGISTER" -f "$TARGET" || true',
+            "fi",
+            'open "$TARGET"',
             "",
         ]
     )

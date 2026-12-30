@@ -141,14 +141,15 @@ def test_main_starts_server_and_opens_window(tmp_path, monkeypatch):
     monkeypatch.setattr(desktop_app, "wait_for_server", lambda *a, **kw: True)
 
     created = {}
-    started = {"called": False}
+    started = {"called": False, "func": None}
 
     def fake_create_window(title, url, **kwargs):
         created["title"] = title
         created["url"] = url
 
-    def fake_start():
+    def fake_start(func=None, **_kwargs):
         started["called"] = True
+        started["func"] = func
 
     monkeypatch.setattr(desktop_app.webview, "create_window", fake_create_window)
     monkeypatch.setattr(desktop_app.webview, "start", fake_start)
@@ -159,7 +160,7 @@ def test_main_starts_server_and_opens_window(tmp_path, monkeypatch):
 
     desktop_app.main()
     assert created == {"title": "Renovault", "url": "http://127.0.0.1:8123"}
-    assert started["called"] is True
+    assert started == {"called": True, "func": desktop_app.set_macos_dock_icon}
 
 
 def test_main_raises_when_server_times_out(tmp_path, monkeypatch):
