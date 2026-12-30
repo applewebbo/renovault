@@ -22,6 +22,7 @@ urlpatterns = [
     path("spese/<int:pk>/paga/", views.expense_mark_paid, name="expense_mark_paid"),
     path("spese/<int:pk>/elimina/", views.expense_delete, name="expense_delete"),
     path("impostazioni/", views.settings_view, name="settings_page"),
+    path("impostazioni/progetto/salva/", views.project_settings_save, name="project_settings_save"),
     path("impostazioni/persone/aggiungi/", views.person_create, name="person_create"),
     path("impostazioni/persone/<int:pk>/elimina/", views.person_delete, name="person_delete"),
     path("impostazioni/conti/aggiungi/", views.account_create, name="account_create"),

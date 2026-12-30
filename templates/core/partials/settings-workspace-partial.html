@@ -5,6 +5,30 @@
     </div>
   {% endif %}
 
+  <section class="border border-base-300 bg-base-100 p-8 space-y-6">
+    <div class="border-b border-base-300 pb-3">
+      <h2 class="font-display text-2xl font-medium tracking-tight">Progetto</h2>
+    </div>
+    <form
+      hx-post="{% url 'project_settings_save' %}"
+      hx-target="#settings-workspace"
+      hx-swap="outerHTML"
+      class="flex flex-col gap-4 sm:flex-row sm:items-end"
+    >
+      {% csrf_token %}
+      <label class="form-control flex-1 space-y-1.5">
+        <span class="label-text text-xs font-medium uppercase tracking-wider text-base-content/70">
+          {{ project_settings_form.title.label }}
+        </span>
+        {{ project_settings_form.title }}
+        {% if project_settings_form.title.errors %}
+          <span class="text-xs text-error">{{ project_settings_form.title.errors|striptags }}</span>
+        {% endif %}
+      </label>
+      <button type="submit" class="btn btn-primary btn-sm">Salva titolo</button>
+    </form>
+  </section>
+
   <div class="grid grid-cols-1 gap-12 lg:grid-cols-12 lg:gap-16">
     <section class="border border-base-300 bg-base-100 p-8 space-y-6 lg:col-span-6">
       <div class="flex items-baseline justify-between gap-4 border-b border-base-300 pb-3">

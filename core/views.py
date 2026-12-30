@@ -17,6 +17,7 @@ from core.forms import (
     ExpenseUpdateForm,
     GoogleSyncForm,
     PersonForm,
+    ProjectSettingsForm,
     SupplierForm,
 )
 from core.models import (
@@ -27,6 +28,7 @@ from core.models import (
     Expense,
     GoogleSyncSettings,
     Person,
+    ProjectSettings,
     Supplier,
 )
 from core.services import calculate_expenses_summary, get_deduction_rate, suggest_deduction_rate
@@ -98,6 +100,7 @@ def home(request: HttpRequest) -> HttpResponse:
         request,
         "core/dashboard.html",
         {
+            "project_title": ProjectSettings.get_solo().title,
             "summary": calculate_expenses_summary(),
             "open_deadlines_count": open_deadlines.count(),
             "upcoming_deadlines": open_deadlines[:3],
@@ -278,6 +281,7 @@ def _settings_context(
     account_form: AccountForm | None = None,
     supplier_form: SupplierForm | None = None,
     deduction_rate_form: DeductionRateForm | None = None,
+    project_settings_form: ProjectSettingsForm | None = None,
     error_message: str = "",
 ) -> dict:
     configured_rates = list(DeductionRate.objects.all())
@@ -318,6 +322,8 @@ def _settings_context(
         "rate_matrix": rate_matrix,
         "sync_cfg": sync_cfg,
         "service_account_email": get_service_account_email(),
+        "project_settings_form": project_settings_form
+        or ProjectSettingsForm(instance=ProjectSettings.get_solo()),
         "google_sync_form": default_sync_form,
         "person_form": person_form or PersonForm(),
         "account_form": account_form or AccountForm(),
@@ -457,6 +463,16 @@ def deduction_rate_delete(request: HttpRequest, pk: int) -> HttpResponse:
     rule.delete()
     sync_if_enabled()
     return _render_settings(request)
+
+
+@require_POST
+def project_settings_save(request: HttpRequest) -> HttpResponse:
+    """Save the editable renovation project title."""
+    form = ProjectSettingsForm(request.POST, instance=ProjectSettings.get_solo())
+    if form.is_valid():
+        form.save()
+        return _render_settings(request)
+    return _render_settings(request, project_settings_form=form)
 
 
 @require_POST

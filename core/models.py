@@ -184,6 +184,32 @@ class DeductionRate(models.Model):
         return f"{self.get_category_display()} {self.year}: {self.rate}%"
 
 
+DEFAULT_PROJECT_TITLE = "Progetto Ristrutturazione"
+
+
+class ProjectSettings(models.Model):
+    """Singleton configuration for general renovation project metadata."""
+
+    title = models.CharField(
+        "Titolo progetto",
+        max_length=120,
+        default=DEFAULT_PROJECT_TITLE,
+    )
+
+    class Meta:
+        verbose_name = "Impostazioni progetto"
+        verbose_name_plural = "Impostazioni progetto"
+
+    def __str__(self) -> str:
+        return self.title
+
+    @classmethod
+    def get_solo(cls) -> ProjectSettings:
+        """Return the singleton project settings row, creating it if needed."""
+        obj, _ = cls.objects.get_or_create(pk=1)
+        return obj
+
+
 class GoogleSyncSettings(models.Model):
     """Singleton configuration for one-way Google Sheets synchronization."""
 

@@ -5,7 +5,7 @@ import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
 
-from core.models import Account, DeductionRate, Expense, Person, Supplier
+from core.models import Account, DeductionRate, Expense, Person, ProjectSettings, Supplier
 from core.services import (
     calculate_expenses_summary,
     get_deduction_rate,
@@ -343,3 +343,37 @@ def test_deduction_rate_settings_crud_and_auto_lookup(client):
     )
     assert res_del.status_code == 200
     assert not DeductionRate.objects.filter(pk=rule.pk).exists()
+
+
+@pytest.mark.django_db
+def test_project_title_settings_and_dashboard(client):
+    home_res = client.get(reverse("home"))
+    assert home_res.status_code == 200
+    assert "Progetto Ristrutturazione" in home_res.content.decode()
+
+    cfg = ProjectSettings.get_solo()
+    assert str(cfg) == "Progetto Ristrutturazione"
+
+    save_res = client.post(
+        reverse("project_settings_save"),
+        data={"title": "Casa al Mare 2026"},
+        HTTP_HX_REQUEST="true",
+    )
+    assert save_res.status_code == 200
+    assert "Casa al Mare 2026" in save_res.content.decode()
+
+    cfg.refresh_from_db()
+    assert cfg.title == "Casa al Mare 2026"
+
+    updated_home = client.get(reverse("home"))
+    assert updated_home.status_code == 200
+    assert "Casa al Mare 2026" in updated_home.content.decode()
+
+    bad_res = client.post(
+        reverse("project_settings_save"),
+        data={"title": "   "},
+        HTTP_HX_REQUEST="true",
+    )
+    assert bad_res.status_code == 200
+    cfg.refresh_from_db()
+    assert cfg.title == "Casa al Mare 2026"

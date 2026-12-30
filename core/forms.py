@@ -1,7 +1,7 @@
 from django import forms
 from django.core.validators import MaxValueValidator, MinValueValidator
 
-from core.models import Account, Deadline, Document, Expense, Person, Supplier
+from core.models import Account, Deadline, Document, Expense, Person, ProjectSettings, Supplier
 from core.services import get_deduction_rate
 
 
@@ -292,6 +292,22 @@ class ExpenseUpdateForm(ExpenseForm):
     def __init__(self, *args, **kwargs) -> None:
         super().__init__(*args, **kwargs)
         self.fields["invoice_file"].required = False
+
+
+class ProjectSettingsForm(forms.ModelForm):
+    """Form to update the renovation project title in settings."""
+
+    class Meta:
+        model = ProjectSettings
+        fields = ["title"]
+        widgets = {
+            "title": forms.TextInput(
+                attrs={
+                    "class": "input input-bordered w-full",
+                    "placeholder": "Es. Progetto Ristrutturazione",
+                }
+            )
+        }
 
 
 class GoogleSyncForm(forms.Form):
