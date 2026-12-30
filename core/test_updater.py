@@ -1,6 +1,7 @@
 import json
 import threading
 import zipfile
+from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -13,11 +14,16 @@ from django.urls import reverse
 from core import updater
 
 
-def _start_test_server(handler_cls):
+@contextmanager
+def _test_server(handler_cls):
     server = HTTPServer(("127.0.0.1", 0), handler_cls)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
-    return server, f"http://127.0.0.1:{server.server_port}"
+    try:
+        yield f"http://127.0.0.1:{server.server_port}"
+    finally:
+        server.shutdown()
+        server.server_close()
 
 
 def _make_valid_app_zip(zip_path: Path) -> None:
@@ -59,8 +65,7 @@ def test_check_for_update_detects_newer_release_and_caches(tmp_path):
         def log_message(self, format, *args):
             return
 
-    server, base_url = _start_test_server(Handler)
-    try:
+    with _test_server(Handler) as base_url:
         t0 = datetime(2026, 12, 27, 12, 0, tzinfo=UTC)
         with time_machine.travel(t0, tick=False) as traveller:
             info = updater.check_for_update(
@@ -94,8 +99,6 @@ def test_check_for_update_detects_newer_release_and_caches(tmp_path):
             assert refreshed is not None
             assert refreshed.update_available is False
             assert calls["count"] == 2
-    finally:
-        server.shutdown()
 
 
 def test_check_for_update_offline_returns_none(tmp_path):
@@ -126,8 +129,7 @@ def test_download_and_stage_update_valid_and_invalid(tmp_path):
         def log_message(self, format, *args):
             return
 
-    server, base_url = _start_test_server(Handler)
-    try:
+    with _test_server(Handler) as base_url:
         staging_root = tmp_path / "updates"
         staged_app = updater.download_and_stage_update(
             f"{base_url}/valid.zip",
@@ -141,8 +143,6 @@ def test_download_and_stage_update_valid_and_invalid(tmp_path):
                 f"{base_url}/bad.zip",
                 staging_root=staging_root,
             )
-    finally:
-        server.shutdown()
 
 
 def test_build_apply_script_validates_target_and_writes_script(tmp_path):
@@ -231,8 +231,7 @@ def test_check_for_update_handles_corrupt_cache_and_empty_tag(tmp_path):
         def log_message(self, format, *args):
             return
 
-    server, base_url = _start_test_server(Handler)
-    try:
+    with _test_server(Handler) as base_url:
         assert (
             updater.check_for_update(
                 current_version="2026.1",
@@ -241,8 +240,6 @@ def test_check_for_update_handles_corrupt_cache_and_empty_tag(tmp_path):
             )
             is None
         )
-    finally:
-        server.shutdown()
 
 
 def test_download_and_stage_update_network_and_bad_zip_errors(tmp_path):
@@ -267,15 +264,12 @@ def test_download_and_stage_update_network_and_bad_zip_errors(tmp_path):
         def log_message(self, format, *args):
             return
 
-    server, base_url = _start_test_server(Handler)
-    try:
+    with _test_server(Handler) as base_url:
         with pytest.raises(updater.UpdateError, match="Invalid update archive"):
             updater.download_and_stage_update(
                 f"{base_url}/not_a_zip.bin",
                 staging_root=tmp_path / "updates",
             )
-    finally:
-        server.shutdown()
 
 
 def test_apply_staged_update_and_restart_spawns_helper_and_exits(tmp_path, settings, monkeypatch):
